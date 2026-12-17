@@ -333,6 +333,16 @@
         50% { opacity: 0; } 
     }
 
+    .chart-scale-select {
+        font-size: 12px;
+        padding: 3px 26px 3px 8px; /* 26px on the right guarantee clearance to the arrow */
+        min-width: 115px;
+        border-radius: 4px;
+        border: 1px solid #ccc;
+        background-color: #fff;
+        cursor: pointer;
+    }
+
 </style>
 </head>
 <body>
@@ -901,70 +911,67 @@
     <div id='view_telemetry_atlas' class='page-view' style='display: none; padding: 20px;'>
         <div class='display-telemetry' style='display: grid; grid-template-columns: 220px 130px 300px max-content; gap: 10px 20px; align-items: center;'>
 
-            <span style='font-weight:bold;'>Время работы ПО</span>
-            <div id='fld_appuptime' style='grid-column: span 3; padding: 2px 0; font-weight: bold;'>&nbsp;</div>
+        <span style='font-weight:bold; font-size: 0.8em;'>Время работы</span>
+        <div id='fld_atlas_appuptime' style='grid-column: span 3; padding: 2px 0; font-weight: bold; font-size: 0.8em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Канал №1 <span style='font-size:0.6em;'>(ср., В, bar)</span></span>
-            <div id="fld_ch1avrgv" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.5em;'>&nbsp;</div>
+        <span style='font-weight:bold;'>Давление №1 (ср.)</span>
+        <div id="fld_atlas_ch1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Канал №2 <span style='font-size:0.6em;'>(ср., В, bar)</span></span>
-            <div id="fld_ch2avrgv" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.5em;'>&nbsp;</div>
+        <span style='font-weight:bold;'>Давление №2 (ср.)</span>
+        <div id="fld_atlas_ch2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Канал №3 <span style='font-size:0.6em;'>(ср., В, bar)</span></span>
-            <div id="fld_ch3avrgv" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.5em;'>&nbsp;</div>
+        <span style='font-weight:bold;'>Вес (HKLD)</span>
+        <div id="fld_atlas_ch3" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Канал №4 <span style='font-size:0.6em;'>(ср., В, bar)</span></span>
-            <div id="fld_ch4avrgv" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.5em;'>&nbsp;</div>
+        <span style='font-weight:bold;'>Энкодер №1</span>
+        <div id="fld_atlas_enc1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
+ 
+       <span style='font-weight:bold;'>Энкодер №2</span>
+        <div id="fld_atlas_enc2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Энкодер №1</span>
-            <div id="fld_enc1" style='padding: 2px 0; font-weight: bold; font-size: 1.4em;'>&nbsp;</div>
-            <span style='font-weight:bold; text-align: left;'>Задержка для основного<br>датчика давления</span>
-            <div id="fld_dptdelay" style='padding: 2px 0; font-weight: bold;'>&nbsp;</div>
+        <div style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 4px; margin-bottom: -6px;">
+          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
+            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart1" checked onchange="onSingleChartToggle(this)">
+            PS1
+          </label>
+        
+          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
+            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart2" checked onchange="onSingleChartToggle(this)">
+            PS2
+          </label>
+        
+          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
+            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart3" checked onchange="onSingleChartToggle(this)">
+            HKLD
+          </label>
+        
+          <span style="color: #ccc;">|</span>
+        
+          <label style="font-size: 13px; display: flex; align-items: center; gap: 6px; color: #333;">
+              Scale:
+              <select id="sel_atlas_chart_scale" class="chart-scale-select" onchange="onChartScaleChange(this)" style="font-size: 12px; padding: 2px 4px;">
+                  <option value="auto">Auto</option>
+                  <option value="unipolar">0..+Vref</option>
+                  <option value="bipolar">-Vref..+Vref</option>
+              </select>
+          </label>
 
-            <span style='font-weight:bold;'>Энкодер №2</span>
-            <div id="fld_enc2" style='padding: 2px 0; font-weight: bold; font-size: 1.4em;'>&nbsp;</div>
-            <span style='font-weight:bold; text-align: left;'>Перестановка<br>каналов 1/2</span>
-            <div id="fld_swapch12" style='padding: 2px 0; font-weight: bold;'>&nbsp;</div>
-
-            <span style='font-weight:bold;'>Отправлено пакетов</span>
-            <div id="fld_sentok" style='padding: 2px 0; font-weight: bold;'>&nbsp;</div>
-            <span style='font-weight:bold; text-align: left;'>Wits пакетов</span>
-            <div id="fld_witsok" style='padding: 2px 0; font-weight: bold;'>&nbsp;</div>
-
-            <span style='font-weight:bold;'>Ошибок</span>
-            <div id="fld_senterr" style='padding: 2px 0; font-weight: bold;'>&nbsp;</div>
-            <span style='font-weight:bold; text-align: left;'>Wits ошибок</span>
-            <div id="fld_witserr" style='padding: 2px 0; font-weight: bold;'>&nbsp;</div>
-
-
-            <div id="fld_addr1" style='padding: 2px 0; font-size: 0.6em; font-weight: bold;'>&nbsp;</div>
-            <div id="fld_err11" style='padding: 2px 0; font-size: 0.6em; font-weight: bold; grid-column: span 3;'>&nbsp;</div>
-
-            <span style='font-weight:bold;'>&nbsp;</span>
-            <div id="fld_err12" style='padding: 2px 0; font-size: 0.6em; font-weight: bold;grid-column: span 3;'>&nbsp;</div>
-
-            <!-- -->
-            <div id="fld_addr2" style='padding: 2px 0; font-size: 0.6em; font-weight: bold;'>&nbsp;</div>
-            <div id="fld_err21" style='padding: 2px 0; font-size: 0.6em; font-weight: bold; grid-column: span 3;'>&nbsp;</div>
-
-            <span style='font-weight:bold;'>&nbsp;</span>
-            <div id="fld_err22" style='padding: 2px 0; font-size: 0.6em; font-weight: bold;grid-column: span 3;'>&nbsp;</div>
-
-            <!-- -->
-            <div id="fld_addr3" style='padding: 2px 0; font-size: 0.6em; font-weight: bold;'>&nbsp;</div>
-            <div id="fld_err31" style='padding: 2px 0; font-size: 0.6em; font-weight: bold; grid-column: span 3;'>&nbsp;</div>
-
-            <span style='font-weight:bold;'>&nbsp;</span>
-            <div id="fld_err32" style='padding: 2px 0; font-size: 0.6em; font-weight: bold;grid-column: span 3;'>&nbsp;</div>
-
+          </div>
+        
+        <div class="charts-wrapper" style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; margin-top: 10px; width: 100%;">
+          <canvas id="atlas_chart1" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+          <canvas id="atlas_chart2" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+          <canvas id="atlas_chart3" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+        </div>
+        
         </div>
     </div>
 
     <div id='view_telemetry_sara2' class='page-view' style='display: none; padding: 20px;'>
         <div class='display-telemetry' style='display: grid; grid-template-columns: 220px 130px 300px max-content; gap: 10px 20px; align-items: center;'>
 
-        <span style='font-weight:bold;'>Время работы ПО</span>
-        <div id='fld_sara2_appuptime' style='grid-column: span 3; padding: 2px 0; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
+        <span style='font-weight:bold; font-size: 0.8em;'>Время работы</span>
+        <div id='fld_sara2_appuptime' style='grid-column: span 3; padding: 2px 0; font-weight: bold; font-size: 0.8em;'>&nbsp;</div>
 
         <span style='font-weight:bold;'>Давление №1 (ср.)</span>
         <div id="fld_sara2_ch1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
@@ -986,75 +993,101 @@
 
         <div style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 4px; margin-bottom: -6px;">
           <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-chart-toggle" data-target="sara2_chart1" checked onchange="onSingleChartToggle(this)">
+            <input type="checkbox" class="chk-sara2-chart-toggle" data-target="sara2_chart1" checked onchange="onSingleChartToggle(this)">
             PS1
           </label>
         
           <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-chart-toggle" data-target="sara2_chart2" checked onchange="onSingleChartToggle(this)">
+            <input type="checkbox" class="chk-sara2-chart-toggle" data-target="sara2_chart2" checked onchange="onSingleChartToggle(this)">
             PS2
           </label>
         
           <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-chart-toggle" data-target="sara2_chart3" checked onchange="onSingleChartToggle(this)">
+            <input type="checkbox" class="chk-sara2-chart-toggle" data-target="sara2_chart3" checked onchange="onSingleChartToggle(this)">
             HKLD
           </label>
         
           <span style="color: #ccc;">|</span>
         
-          <label id="lbl_chart_zero" style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" id="chk_chart_zero" onchange="onChartZeroToggle(this.checked)">
-            Full scale
+          <label style="font-size: 13px; display: flex; align-items: center; gap: 6px; color: #333;">
+              Scale:
+              <select id="sel_sara2_chart_scale" class="chart-scale-select" onchange="onChartScaleChange(this)" style="font-size: 12px; padding: 2px 4px;">
+                  <option value="auto">Auto</option>
+                  <option value="unipolar">0..+Vref</option>
+                  <option value="bipolar">-Vref..+Vref</option>
+              </select>
           </label>
-        </div>
-        
-        <div class="charts-wrapper" style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; margin-top: 10px; width: 100%;">
-          <canvas id="sara2_chart1" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-          <canvas id="sara2_chart2" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-          <canvas id="sara2_chart3" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-        </div>
-        
-<!---
-        <div style="grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; margin-top: 0px; margin-bottom: -20px;">
-          <label style="cursor: pointer; font-size: 0.5em; user-select: none; display: flex; align-items: center; gap: 6px; color: #333;">
-            <input type="checkbox" id="chk_chart_zero" onchange="onChartZeroToggle(this.checked)">
-            Масштаб от нуля (0)
-          </label>
-        </div>
 
+        </div>
+        
         <div class="charts-wrapper" style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; margin-top: 10px; width: 100%;">
           <canvas id="sara2_chart1" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
           <canvas id="sara2_chart2" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
           <canvas id="sara2_chart3" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
         </div>
---->
+        
         </div>
     </div>
 
     <div id='view_telemetry_siu' class='page-view' style='display: none; padding: 20px;'>
         <div class='display-telemetry' style='display: grid; grid-template-columns: 220px 130px 300px max-content; gap: 10px 20px; align-items: center;'>
 
-            <span style='font-weight:bold;'>Время работы ПО</span>
-            <div id='fld_siu_appuptime' style='grid-column: span 3; padding: 2px 0; font-weight: bold;'>&nbsp;</div>
+        <span style='font-weight:bold; font-size: 0.8em;'>Время работы</span>
+        <div id='fld_siu_appuptime' style='grid-column: span 3; padding: 2px 0; font-weight: bold; font-size: 0.8em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Давление №1 <span style='font-size:0.6em;'>(ср., В, bar)</span></span>
-            <div id="fld_siu_ch1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.5em;'>&nbsp;</div>
+        <span style='font-weight:bold;'>Давление №1 (ср.)</span>
+        <div id="fld_siu_ch1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Давление №2 <span style='font-size:0.6em;'>(ср., В, bar)</span></span>
-            <div id="fld_siu_ch2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.5em;'>&nbsp;</div>
+        <span style='font-weight:bold;'>Давление №2 (ср.)</span>
+        <div id="fld_siu_ch2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Вес (HKLD) <span style='font-size:0.6em;'>(ср., В, bar)</span></span>
-            <div id="fld_siu_ch3" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.5em;'>&nbsp;</div>
+        <span style='font-weight:bold;'>Вес (HKLD)</span>
+        <div id="fld_siu_ch3" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Высота блока (BPOS) <span style='font-size:0.6em;'>(ср., В, bar)</span></span>
-            <div id="fld_siu_bpos" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.5em;'>&nbsp;</div>
+        <span style='font-weight:bold;'>Высота блока (BPOS)</span>
+        <div id="fld_siu_bpos" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Энкодер №1 <span style='font-size:0.6em;'>(ср., В, bar)</span></span>
-            <div id="fld_siu_enc1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.5em;'>&nbsp;</div>
+        <span style='font-weight:bold;'>Энкодер №1</span>
+        <div id="fld_siu_enc1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
-            <span style='font-weight:bold;'>Энкодер №1 <span style='font-size:0.6em;'>(ср., В, bar)</span></span>
-            <div id="fld_siu_enc2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.5em;'>&nbsp;</div>
+        <span style='font-weight:bold;'>Энкодер №2</span>
+        <div id="fld_siu_enc2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
+        <div style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 4px; margin-bottom: -6px;">
+          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
+            <input type="checkbox" class="chk-siu-chart-toggle" data-target="siu_chart1" checked onchange="onSingleChartToggle(this)">
+            PS1
+          </label>
+        
+          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
+            <input type="checkbox" class="chk-siu-chart-toggle" data-target="siu_chart2" checked onchange="onSingleChartToggle(this)">
+            PS2
+          </label>
+        
+          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
+            <input type="checkbox" class="chk-siu-chart-toggle" data-target="siu_chart3" checked onchange="onSingleChartToggle(this)">
+            HKLD
+          </label>
+        
+          <span style="color: #ccc;">|</span>
+        
+          <label style="font-size: 13px; display: flex; align-items: center; gap: 6px; color: #333;">
+              Scale:
+              <select id="sel_siu_chart_scale" class="chart-scale-select" onchange="onChartScaleChange(this)" style="font-size: 12px; padding: 2px 4px;">
+                  <option value="auto">Auto</option>
+                  <option value="unipolar">0..+Vref</option>
+                  <option value="bipolar">-Vref..+Vref</option>
+              </select>
+          </label>
+
+        </div>
+        
+        <div class="charts-wrapper" style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; margin-top: 10px; width: 100%;">
+          <canvas id="siu_chart1" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+          <canvas id="siu_chart2" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+          <canvas id="siu_chart3" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+        </div>
+        
         </div>
     </div>
 

@@ -10,6 +10,10 @@ MODE=""
 DEV_NAME="ББИ II"
 MODE_NAME="---"
 
+if [ ! -f ${ROOTDIR}/.ATLAS -a ! -f ${ROOTDIR}/.SARA2 -a ! -f ${ROOTDIR}/.SIU ]; then
+    touch ${ROOTDIR}/.ATLAS
+fi
+
 if [ -f ${ROOTDIR}/.ATLAS ]; then
     MODE="ATLAS"
     MODE_NAME="Атлас"
@@ -18,6 +22,7 @@ if [ -f ${ROOTDIR}/.ATLAS ]; then
     CFGFILE="${APPDIR}/atlas.cfg"
     WITSCFGFILE="${APPDIR}/wits.cfg"
     STATUSFILE="${APPDIR}/atlas.sts"
+    TELEMETRYFILE="${TMPDIR}/telemetry-atlas.txt"
     ATLAS_DIR="${APPDIR}"
 fi
 
@@ -28,6 +33,7 @@ if [ -f ${ROOTDIR}/.SARA2 ]; then
     APPDIR="${ROOTDIR}/sara2"
     CFGFILE="${APPDIR}/sara2.cfg"
     STATUSFILE="${APPDIR}/sara2.sts"
+    TELEMETRYFILE="${TMPDIR}/telemetry-sara2.txt"
     SARA2_DIR="${APPDIR}"
 fi
 
@@ -39,14 +45,14 @@ if [ -f ${ROOTDIR}/.SIU ]; then
     CFGFILE="${APPDIR}/siu.cfg"
     WITSCFGFILE="${APPDIR}/wits.cfg"
     STATUSFILE="${APPDIR}/siu.sts"
-    APS_DIR="${APPDIR}"
+    TELEMETRYFILE="${TMPDIR}/telemetry-siu.txt"
+    SIU_DIR="${APPDIR}"
 fi
 
 APPCTRL="app-ctrl"
 ADCCFGFILE="${APPDIR}/adc.cfg"
 APPLOGFILE="/var/log/${APP_NAME}.log"
 
-TELEMETRYFILE="${TMPDIR}/telemetry.txt"
 WCPVERFILE="${WWWDIR}/cgi-bin/bbi/VERSION"
 
 if [ -r "${WCPVERFILE}" ]; then
@@ -82,9 +88,9 @@ log()
 
 get_app_uptime()
 {
-    APP1_UPTIME="---"
+    APP_UPTIME="---"
     if [ ! -z "${APP_NAME}" ]; then
-        APP1_UPTIME=$(ps -o comm,etime | awk '$1 == "'${APP_NAME}'" {printf "%s ", $2} END {print ""}')
+        APP_UPTIME=$(ps -o comm,etime | awk '$1 == "'${APP_NAME}'" {printf "%s", $2} END {print ""}')
     fi
 }
 
@@ -362,7 +368,7 @@ EOF
 
 }
 
-read_atlas_telemetry()
+read_atlas_telemetry_0()
 {
     get_app_uptime
 
@@ -407,7 +413,7 @@ read_atlas_telemetry()
     echo ""
     echo "{"
     echo "  \"mode\":      \"ATLAS\","
-    echo "  \"appuptime\": \"${APP1_UPTIME}\","
+    echo "  \"appuptime\": \"${APP_UPTIME}\","
     echo "  \"enc1\":      \"${ENC1}\","
     echo "  \"enc2\":      \"${ENC2}\","
 
@@ -434,7 +440,7 @@ read_atlas_telemetry()
     echo "}"
 }
 
-read_sara2_telemetry()
+read_telemetry()
 {
     get_app_uptime
 
@@ -442,10 +448,18 @@ read_sara2_telemetry()
     echo "Cache-Control: no-cache"
     echo ""
 
-    awk -v uptime="${APP1_UPTIME:-0}" '
+    if [ ! -f "${TELEMETRYFILE}" ]; then
+        echo "{"
+        echo "  \"mode\":   \"${MODE}\","
+        echo "  \"appuptime\": \"${APP_UPTIME:-0}\""
+        echo "}"
+        return
+    fi
+
+    awk -v uptime="${APP_UPTIME:-0}" -v mode="${MODE}" '
     BEGIN {
         print "{"
-        print "  \"mode\": \"SARA2\","
+        printf "  \"mode\":      \"%s\",", mode
         printf "  \"appuptime\": \"%s\"", uptime
     }
     NF >= 2 && $1 ~ /:$/ {
@@ -471,17 +485,57 @@ read_sara2_telemetry()
     END {
         print "\n}"
     }
-    ' "${TELEMETRYFILE}" 2>/dev/null || echo "{\"mode\":\"SARA2\",\"appuptime\":\"${APP1_UPTIME:-0}\"}"
+    ' "${TELEMETRYFILE}" 2>/dev/null || echo "{\"mode\":\"${MODE}\",\"appuptime\":\"${APP_UPTIME:-0}\"}"
+}
+
+read_sara2_telemetry()
+{
+    get_app_uptime
+
+    echo "Content-type: application/json"
+    echo "Cache-Control: no-cache"
+    echo ""
+
+    awk -v uptime="${APP_UPTIME:-0}" mode="${MODE}" '
+    BEGIN {
+        print "{"
+        printf "  \"mode\":      \"%s\",", mode
+        printf "  \"appuptime\": \"%s\"", uptime
+    }
+    NF >= 2 && $1 ~ /:$/ {
+        gsub(/\r/, "")
+        key = $1
+        sub(/:$/, "", key)
+
+        if (key == "ch1" || key == "ch2" || key == "ch3") {
+            printf ",\n  \"%s\": [", key
+            for (i = 2; i <= NF; i++) {
+                printf "%s%s", (i > 2 ? "," : ""), $i
+            }
+            printf "]"
+        } else if (NF == 3) {
+            printf ",\n  \"%s\": \"%s\"", key, $2
+            printf ",\n  \"%s_u\": \"%s\"", key, $3
+        } else {
+            val = substr($0, index($0, $2))
+            gsub(/"/, "\\\"", val)
+            printf ",\n  \"%s\": \"%s\"", key, val
+        }
+    }
+    END {
+        print "\n}"
+    }
+    ' "${TELEMETRYFILE}" 2>/dev/null || echo "{\"mode\":\"${MODE}\",\"appuptime\":\"${APP_UPTIME:-0}\"}"
 }
 
 api_get_telemetry()
 {
     if [ "$MODE" == "ATLAS" ]; then
-        read_atlas_telemetry
+        read_telemetry
     elif [ "$MODE" == "SARA2" ]; then
-        read_sara2_telemetry
+        read_telemetry
     elif [ "$MODE" == "SIU" ]; then
-        read_atlas_telemetry
+        read_telemetry
     fi
 }
 
@@ -928,23 +982,22 @@ update_app()
     if test -f "${UNPACK_DIR}/${APP_NAME}"; then
         TARGET_NAME="${APP_NAME}"
         TARGET_FILE="${APPDIR}/${TARGET_NAME}"
-        SIGNATURE=".serno_atlas"
 
-    elif test -f "${UNPACK_DIR}/esz7-term"; then
+        if [ "${APP_NAME#*atlas*}" != "$APP_NAME" ]; then
+            SIGNATURE=".serno_atlas atlas_run atlas_stop Firmware Vers."
+
+        elif [ "${APP_NAME#*sara2*}" != "$APP_NAME" ]; then
+            SIGNATURE="sara2.cfg sara2cfg SARA2CDA Firmware Vers."
+
+        elif [ "${APP_NAME#*siu*}" != "$APP_NAME" ]; then
+            SIGNATURE=".serno_siu [SIU] siu-data-cli siu-cmd-cli Firmware Vers."
+        fi
+
+     elif test -f "${UNPACK_DIR}/esz7-term"; then
         TARGET_NAME="esz7-term"
         TARGET_FILE="${ROOTDIR}/${TARGET_NAME}"
         SIGNATURE="Firmware Vers:"
-
-    elif test -f "${UNPACK_DIR}/${APP_NAME}"; then
-        TARGET_NAME="${APP_NAME}"
-        TARGET_FILE="${APPDIR}/${TARGET_NAME}"
-        SIGNATURE="Firmware Vers:"
-
-    elif test -f "${UNPACK_DIR}/${APP_NAME}"; then
-        TARGET_NAME="${APP_NAME}"
-        TARGET_FILE="${APPDIR}/${TARGET_NAME}"
-        SIGNATURE="Firmware Vers:"
-    fi
+     fi
 
     if [ -z "${TARGET_NAME}" ]; then
         msg="ERR_UPDATE_NAME_WRONG"
@@ -954,13 +1007,15 @@ update_app()
     fi
 
     # контроль правильности файла
-    NUM="$(strings "${UNPACK_DIR}/${TARGET_NAME}" | grep "${SIGNATURE}" | wc -l)"
-    if [ "$NUM" -ne 1 ]; then
-        msg="ERR_UPDATE_CONTENT_WRONG"
-        echo "${msg}"
-        log -e "${msg} - signatures not found\n"
-        return 1
-    fi
+    for sign in ${SIGNATURE} ; do
+        NUM="$(strings "${UNPACK_DIR}/${TARGET_NAME}" | grep "${sign}" | wc -l)"
+        if [ "$NUM" -eq 0 ]; then
+            msg="ERR_UPDATE_CONTENT_WRONG"
+            echo "${msg}"
+            log -e "${msg} - signature not found\n"
+            return 1
+        fi
+    done
 
     # сохранение предыдущей версии
     if [ -f "$TARGET_FILE" ]; then
@@ -981,14 +1036,14 @@ update_app()
         [ ! -z "$TEXT" ] && log "$TEXT"
     fi
 
-    # удаление более 5-ти бэкапов
+    # deleting more than five backups.
     keep_last_files 5 "${STASHDIR}" "${TARGET_NAME}-[0-9]{8}-[0-9]{4}"
     local NUM="$?"
     [ $NUM -ne 0 ] && log "BACKUP:  ${NUM} OLD RECORDS REMOVED"
 
     sync
 
-    # замена текущей прошивки
+    # replacing the current firmware
     cmd="cp -fv ${UNPACK_DIR}/${TARGET_NAME} ${TARGET_FILE} 2>&1"
     TEXT=$(eval ${cmd})
     if [ $? -ne 0 ]; then
@@ -1012,7 +1067,7 @@ update_wcp()
     local cmd msg local TEXT
     local UNPACK_DIR="$1"
 
-    # проверка содержимого обновления
+    # checking update content
     local list="cgi-bin/bbi/control cgi-bin/bbi/VERSION favicon.ico index.html sha256.min.js logo-64.png"
     for f in $list ; do
         if ! test -f "${UNPACK_DIR}/${f}"; then
@@ -1025,7 +1080,7 @@ update_wcp()
         fi
     done
 
-    # сохранение предыдущей версии
+    # saving the previous version
     if [ -d "${WWWDIR}" ]; then
         local DATE=$(date "+%Y%m%d-%H%M%S")
         BACKUPDIR="${STASHDIR}/www-${DATE}"
@@ -1045,12 +1100,12 @@ update_wcp()
     fi
     sync
 
-    # удаление более 5-ти бэкапов
+    # deleting more than 5 backups
     keep_last_files 5 "${STASHDIR}" "www-[0-9]{8}-[0-9]{4}"
     local NUM="$?"
     [ $NUM -ne 0 ] && log "BACKUP:  ${NUM} OLD RECORDS REMOVED"
 
-    # замена текущей версии
+    # replacement of the current version
     [ ! -d "${WWWDIR}" ] && log "$(mkdir -p ${WWWDIR} 2>&1)"
     rm -rfv ${WWWDIR}\* >/dev/null 2>&1
     log "UDGRADE: ${UNPACK_DIR} -> ${WWWDIR}"
@@ -1078,7 +1133,7 @@ update_firmware()
     local cmd msg local TEXT
     local UNPACK_DIR="$1"
 
-    # проверка содержимого обновления
+    # checking update content
     local list="system.dtb uImage.bin uRootfs.image.gz boot.scr.mmc.bin boot.scr.qspi.bin boot.scr.sd.bin"
     for f in $list ; do
         if ! test -f "${UNPACK_DIR}/${f}"; then
@@ -1095,7 +1150,7 @@ update_firmware()
     mount_uboot "$UBOOTDIR"
     [ $? -ne 0 ] && return 1
 
-    # сохранение предыдущей версии
+    # saving the previous version
     local DATE=$(date "+%Y%m%d-%H%M%S")
 
     BACKUPDIR="${STASHDIR}/uboot-${DATE}"
@@ -1114,12 +1169,12 @@ update_firmware()
     [ ! -z "$TEXT" ] && log "$TEXT"
     sync
 
-    # удаление более 5-ти бэкапов
+    # deleting more than 5 backups
     keep_last_files 5 "${STASHDIR}" "uboot-[0-9]{8}-[0-9]{4}"
     local NUM="$?"
     [ $NUM -ne 0 ] && log "BACKUP:  ${NUM} OLD RECORDS REMOVED"
 
-    # замена текущей версии
+    # replacement of the current version
     rm -rfv ${WWWDIR}\* >/dev/null 2>&1
     log "UDGRADE: $UNPACK_DIR -> $UBOOTDIR"
     cmd="cp -rf ${UNPACK_DIR}/* ${UBOOTDIR} 2>&1"
@@ -1135,7 +1190,7 @@ update_firmware()
     [ ! -z "$TEXT" ] && log "$TEXT"
     sync
 
-    # демонтирование раздела загрузки
+    # unmounting the boot partition
     umount_uboot "$UBOOTDIR"
     [ $? -ne 0 ] && return 1
     log "REBOOT:  REQUIRED"
@@ -1148,7 +1203,8 @@ update_firmware()
 # Main()
 #
 # API РОУТЕР ДЛЯ AJAX
-# Этот блок обрабатывает фоновые запросы и сразу завершает скрипт через exit 0
+# This block handles background requests and 
+# immediately terminates the script via `exit 0`.
 #
 
 if echo "$QUERY_STRING" | grep -q "api_get_bbi_mode"; then
@@ -1159,15 +1215,13 @@ if echo "$QUERY_STRING" | grep -q "api_get_bbi_mode"; then
         rm -f ${ROOTDIR}/.SIU >/dev/null 2>&1
         echo "ATLAS"
     elif [ -f "${ROOTDIR}/.SARA2" ]; then
-        rm -f ${ROOTDIR}/.ATLAS >/dev/null 2>&1
         rm -f ${ROOTDIR}/.SIU >/dev/null 2>&1
         echo "SARA2"
     elif [ -f "${ROOTDIR}/.SIU" ]; then
-        rm -f ${ROOTDIR}/.ATLAS >/dev/null 2>&1
-        rm -f ${ROOTDIR}/.SARA2 >/dev/null 2>&1
         echo "SIU"
     else
         > "${ROOTDIR}/.ATLAS"
+        > "${ATLAS_DIR}/.ATLAS"
         echo "ATLAS"
     fi
     exit 0
@@ -1184,18 +1238,21 @@ if echo "$QUERY_STRING" | grep -q "api_set_bbi_mode"; then
         rm -f ${ROOTDIR}/.SARA2 >/dev/null 2>&1
         rm -f ${ROOTDIR}/.SIU >/dev/null 2>&1
         > ${ROOTDIR}/.ATLAS >/dev/null 2>&1
+        > ${ATLAS_DIR}/.ATLAS >/dev/null 2>&1
         MODE=$bbimode
 
     elif [ "$bbimode" == "SARA2" ]; then
         rm -f ${ROOTDIR}/.ATLAS >/dev/null 2>&1
         rm -f ${ROOTDIR}/.SIU >/dev/null 2>&1
         > ${ROOTDIR}/.SARA2 >/dev/null 2>&1
+        > ${SARA2_DIR}/.SARA2 >/dev/null 2>&1
         MODE=$bbimode
 
     elif [ "$bbimode" == "SIU" ]; then
         rm -f ${ROOTDIR}/.ATLAS >/dev/null 2>&1
         rm -f ${ROOTDIR}/.SARA2 >/dev/null 2>&1
         > ${ROOTDIR}/.SIU >/dev/null 2>&1
+        > ${SIU_DIR}/.SIU >/dev/null 2>&1
         MODE=$bbimode
     else
         echo "Content-Type: text/plain"
@@ -1206,7 +1263,7 @@ if echo "$QUERY_STRING" | grep -q "api_set_bbi_mode"; then
 
     ${ATLAS_DIR}/${APPCTRL} stop >/dev/null 2>&1
     ${SARA2_DIR}/${APPCTRL} stop >/dev/null 2>&1
-    ${APS_DIR}/${APPCTRL} stop >/dev/null 2>&1
+    ${SIU_DIR}/${APPCTRL} stop >/dev/null 2>&1
 
     echo "Content-Type: text/plain"
     echo ""
@@ -1447,13 +1504,15 @@ if [ ! -z "${UPLOAD_APP}" ] || [ ! -z "${UPLOAD_WCP}" ] || [ ! -z "${UPLOAD_FMW}
             fi
         fi
         if [ -z "$STR" ]; then
-            STR=$(echo "$FNAME" | grep bbi2-siu2)
+            STR=$(echo "$FNAME" | grep bbi2-siu)
             if [ ! -z "$STR" ]; then
-                TARGETNAME="bbi2-siu2"
+                TARGETNAME="bbi2-siu"
             fi
         fi
+
     elif [ ! -z "${UPLOAD_WCP}" ]; then 
         TARGETNAME="w3controlpanel"
+
     elif [ ! -z "${UPLOAD_FMW}" ]; then 
         TARGETNAME="firmware"
     fi
@@ -1532,6 +1591,7 @@ if [ ! -z "${UPLOAD_APP}" ] || [ ! -z "${UPLOAD_WCP}" ] || [ ! -z "${UPLOAD_FMW}
     elif [ ! -z "${UPLOAD_FMW}" ]; then
         update_firmware "${UNPACK_DIR}"
     fi
+    exit 0
 
     if [ -d "${UNPACK_DIR}" ]; then
         rm -rf "${UNPACK_DIR}" >/dev/null 2>&1
