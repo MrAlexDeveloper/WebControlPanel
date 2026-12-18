@@ -162,9 +162,10 @@ function triggerAction(actionUrl)
             if (ok === 'REBOOTING') {
                 const waiting_sec = 30;
                 const waiting_ms = waiting_sec * 1000;
-                const style = "background: #fff3cd; color: #856404; border: 1px solid #ffeeba;";
+                //const style = "background: #fff3cd; color: #856404; border: 1px solid #ffeeba;";
+                const style = "border: 20px solid #000000;";
                 message("Система уходит в перезагрузку\n\nСтраница обновится автоматически\nчерез " +
-                    waiting_sec + " секунд", "info", waiting_ms, style);
+                    waiting_sec + " секунд", 'reboot', waiting_ms, style, 'center'); 
                 setTimeout(() => window.location.reload(), waiting_ms);
             } else {
                 loadStatus();
@@ -713,12 +714,12 @@ function telemetry_atlas(data)
         return;
     }
 
-    const col1 = [data.ch1_avg,   data.ch2_avg,   data.ch3_avg].map(v => String(v ?? '-'));
-    const col2 = [data.ch1_avg_v, data.ch2_avg_v, data.ch3_avg_v].map(v => String(v ?? '-'));
+    const col1 = [data.ps1_avg,   data.ps2_avg,   data.hkld_avg].map(v => String(v ?? '-'));
+    const col2 = [data.ps1_avg_v, data.ps2_avg_v, data.hkld_avg_v].map(v => String(v ?? '-'));
 
-    document.getElementById('fld_atlas_ch1').innerHTML = col1[0] + "&nbsp;" + col2[0] + (data.ch1_avg_v_u ?? ' ') + "&nbsp;";
-    document.getElementById('fld_atlas_ch2').innerHTML = col1[1] + "&nbsp;" + col2[1] + (data.ch2_avg_v_u ?? ' ') + "&nbsp;";
-    document.getElementById('fld_atlas_ch3').innerHTML = col1[2] + "&nbsp;" + col2[2] + (data.ch3_avg_v_u ?? ' ') + "&nbsp;";
+    document.getElementById('fld_atlas_ps1').innerHTML  = col1[0] + "&nbsp;" + col2[0] + (data.ps1_avg_v_u ?? ' ')  + "&nbsp;";
+    document.getElementById('fld_atlas_ps2').innerHTML  = col1[1] + "&nbsp;" + col2[1] + (data.ps2_avg_v_u ?? ' ')  + "&nbsp;";
+    document.getElementById('fld_atlas_hkld').innerHTML = col1[2] + "&nbsp;" + col2[2] + (data.hkld_avg_v_u ?? ' ') + "&nbsp;";
 
     document.getElementById('fld_atlas_enc1').innerHTML = (data.enc1 ?? '-');
     document.getElementById('fld_atlas_enc2').innerHTML = (data.enc2 ?? '-');
@@ -726,18 +727,18 @@ function telemetry_atlas(data)
 
     const adcScale = parseFloat(data.adc_scale) || 0;
 
-    if (Array.isArray(data.ch1)) {
-        drawChart('atlas_chart1', data.ch1, 'Давление №1 (PS1)', '#007bff', {
+    if (Array.isArray(data.ps1)) {
+        drawChart('atlas_chart_ps1', data.ps1, 'Давление №1 (PS1)', '#007bff', {
             adcScale, slope: data.ch1_slope, offset: data.ch1_offset, zeroVolt: data.ch1_zero_volt
         });
     }
-    if (Array.isArray(data.ch2)) {
-        drawChart('atlas_chart2', data.ch2, 'Давление №2 (PS2)', '#28a745', {
+    if (Array.isArray(data.ps2)) {
+        drawChart('atlas_chart_ps2', data.ps2, 'Давление №2 (PS2)', '#28a745', {
             adcScale, slope: data.ch2_slope, offset: data.ch2_offset, zeroVolt: data.ch2_zero_volt
         });
     }
-    if (Array.isArray(data.ch3)) {
-        drawChart('atlas_chart3', data.ch3, 'Вес (HKLD)', '#28a745', {
+    if (Array.isArray(data.hkld), data.hkld_avg) {
+        drawChart('atlas_chart_hkld', data.hkld, 'Вес (HKLD)', '#28a745', {
             adcScale, slope: data.ch3_slope, offset: data.ch3_offset, zeroVolt: data.ch3_zero_volt
         });
     }

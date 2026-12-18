@@ -197,16 +197,69 @@
       100% { opacity: 1; box-shadow: 0 0 0 0 rgba(255, 80, 0, 0); }
     }
 
-    .custom-message              { min-width: 280px; max-width: 350px; padding: 12px 20px; border-radius: 6px; color: #ffffff; font-family: sans-serif; font-size: 14px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); display: flex; justify-content: space-between; align-items: center; opacity: 0; transform: translateY(-20px); transition: opacity 0.3s ease, transform 0.3s ease; }
+    .custom-message { 
+      position: relative; /* добавлено для позиционирования крестика */
+      min-width: 280px; 
+      max-width: 350px; 
+      padding: 12px 36px; /* одинаковые отступы справа и слева под крестик */
+      border-radius: 6px; 
+      color: #ffffff; 
+      font-family: sans-serif; 
+      font-size: 14px; 
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); 
+      display: flex; 
+      justify-content: center; /* заменили space-between на center */
+      align-items: center; 
+      text-align: center;      /* центрирует многострочный текст */
+      opacity: 0; 
+      transform: translateY(-20px); 
+      transition: opacity 0.3s ease, transform 0.3s ease; 
+    }
+    
+    .custom-message-text {
+      width: 100%;
+      text-align: center;
+    }
+    
+    .custom-message-close { 
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      cursor: pointer; 
+      font-weight: bold; 
+      opacity: 0.7;
+    }
+    .custom-message-close:hover { opacity: 1; }
+
     .custom-message.info         { background-color: #17a2b8; }
     .custom-message.success      { background-color: #28a745; }
     .custom-message.error        { background-color: #dc3545; }
     .custom-message.show         { opacity: 1; transform: translateY(0); }
-    .custom-message-close        { margin-left: 15px; cursor: pointer; font-weight: bold; opacity: 0.7;}
-    .custom-message-close:hover  { opacity: 1;}
+    .custom-message.reboot       { background-color: #dc3545; }
 
-    #message-container-center    { position: fixed; top: 5%; left: 40%; transform: translate(-50%, -50%); z-index: 9999; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-    #message-container-right-top { position: fixed; top: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
+    #message-container-center {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #message-container-right-top { 
+      position: fixed; 
+      top: 20px; 
+      right: 20px; 
+      z-index: 9999; 
+      display: flex; 
+      flex-direction: column; 
+      gap: 10px; 
+    }
+
     #message-container-center .custom-message {
       min-height: 70px;
       min-width: 300px;
@@ -915,13 +968,13 @@
         <div id='fld_atlas_appuptime' style='grid-column: span 3; padding: 2px 0; font-weight: bold; font-size: 0.8em;'>&nbsp;</div>
 
         <span style='font-weight:bold;'>Давление №1 (ср.)</span>
-        <div id="fld_atlas_ch1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
+        <div id="fld_atlas_ps1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
         <span style='font-weight:bold;'>Давление №2 (ср.)</span>
-        <div id="fld_atlas_ch2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
+        <div id="fld_atlas_ps2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
         <span style='font-weight:bold;'>Вес (HKLD)</span>
-        <div id="fld_atlas_ch3" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
+        <div id="fld_atlas_hkld" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
 
         <span style='font-weight:bold;'>Энкодер №1</span>
         <div id="fld_atlas_enc1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
@@ -931,17 +984,17 @@
 
         <div style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 4px; margin-bottom: -6px;">
           <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart1" checked onchange="onSingleChartToggle(this)">
+            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart_ps1" checked onchange="onSingleChartToggle(this)">
             PS1
           </label>
         
           <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart2" checked onchange="onSingleChartToggle(this)">
+            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart_ps2" checked onchange="onSingleChartToggle(this)">
             PS2
           </label>
         
           <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart3" checked onchange="onSingleChartToggle(this)">
+            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart_hkld" checked onchange="onSingleChartToggle(this)">
             HKLD
           </label>
         
@@ -959,9 +1012,9 @@
           </div>
         
         <div class="charts-wrapper" style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; margin-top: 10px; width: 100%;">
-          <canvas id="atlas_chart1" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-          <canvas id="atlas_chart2" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-          <canvas id="atlas_chart3" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+          <canvas id="atlas_chart_ps1" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+          <canvas id="atlas_chart_ps2" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+          <canvas id="atlas_chart_hkld" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
         </div>
         
         </div>

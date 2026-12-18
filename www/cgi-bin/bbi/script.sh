@@ -368,78 +368,6 @@ EOF
 
 }
 
-read_atlas_telemetry_0()
-{
-    get_app_uptime
-
-    ENC1="0"
-    ENC2="0"
-    SENT_OK="0"
-    SENT_ER="0"
-
-    if [ -r "${TELEMETRYFILE}" ]; then
-        while IFS=' ' read -r key val1 val2 val3 $val4 $val5 $val6 $val7; do
-            set -- $key $val1 $val2 $val3 $val4 $val5 $val6 $val7
-            case "$1" in
-                enc: )    ENC1="$2";    ENC2=$3     ;;
-                sentok:)  SENT_OK="$2"; SENT_ER="$3"  ;;
-                wits:)    WITS_OK="$2"; WITS_ER="$3"  ;;
-                ch1avrg:) CH1AVRG="$3"; CH1AVRGV="$4" ;;
-                ch2avrg:) CH2AVRG="$3"; CH2AVRGV="$4" ;;
-                ch3avrg:) CH3AVRG="$3"; CH3AVRGV="$4" ;;
-                ch4avrg:) CH4AVRG="$3"; CH4AVRGV="$4" ;;
-
-                sendto1:) SENDSTATUS1="$2 $3 $4 $5 $6 $7" ;;
-                sendto2:) SENDSTATUS2="$2 $3 $4 $5 $6 $7" ;;
-                sendto3:) SENDSTATUS3="$2 $3 $4 $5 $6 $7" ;;
-            esac
-        done < "${TELEMETRYFILE}"
-    fi
-
-    if [ -r "${STATUSFILE}" ]; then
-        while IFS='=' read -r key val; do
-            set -- $key $val
-            case "$1" in
-                dpt_delay) STATUS_DPTDELAY="$2 мс" ;;
-                swap_ch12) STATUS_SWAPCH12="$2" ;;
-            esac
-        done < "${STATUSFILE}"
-
-        [ "$STATUS_SWAPCH12" = "1" ] || [ "$STATUS_SWAPCH12" = "yes" ] && STATUS_SWAPCH12="[Да]" || STATUS_SWAPCH12="[Нет]"
-    fi
-
-    echo "Content-type: application/json"
-    echo "Cache-Control: no-cache"
-    echo ""
-    echo "{"
-    echo "  \"mode\":      \"ATLAS\","
-    echo "  \"appuptime\": \"${APP_UPTIME}\","
-    echo "  \"enc1\":      \"${ENC1}\","
-    echo "  \"enc2\":      \"${ENC2}\","
-
-    echo "  \"ch1avrg\":   \"${CH1AVRG}\","
-    echo "  \"ch2avrg\":   \"${CH2AVRG}\","
-    echo "  \"ch3avrg\":   \"${CH3AVRG}\","
-    echo "  \"ch4avrg\":   \"${CH4AVRG}\","
-
-    echo "  \"ch1avrgv\":  \"${CH1AVRGV}\","
-    echo "  \"ch2avrgv\":  \"${CH2AVRGV}\","
-    echo "  \"ch3avrgv\":  \"${CH3AVRGV}\","
-    echo "  \"ch4avrgv\":  \"${CH4AVRGV}\","
-
-    echo "  \"sendstatus1\": \"${SENDSTATUS1}\","
-    echo "  \"sendstatus2\": \"${SENDSTATUS2}\","
-    echo "  \"sendstatus3\": \"${SENDSTATUS3}\","
-
-    echo "  \"sentok\":    \"${SENT_OK}\","
-    echo "  \"senterr\":   \"${SENT_ER}\","
-    echo "  \"witsok\":    \"${WITS_OK}\","
-    echo "  \"witserr\":   \"${WITS_ER}\","
-    echo "  \"dptdelay\":  \"${STATUS_DPTDELAY}\","
-    echo "  \"swapch12\":  \"${STATUS_SWAPCH12}\""
-    echo "}"
-}
-
 read_telemetry()
 {
     get_app_uptime
@@ -467,7 +395,7 @@ read_telemetry()
         key = $1
         sub(/:$/, "", key)
 
-        if (key == "ch1" || key == "ch2" || key == "ch3") {
+        if (key == "ch1" || key == "ch2" || key == "ch3" || key == "ch4" || key == "ps1" || key == "ps2" || key == "hkld") {
             printf ",\n  \"%s\": [", key
             for (i = 2; i <= NF; i++) {
                 printf "%s%s", (i > 2 ? "," : ""), $i
@@ -530,13 +458,7 @@ read_sara2_telemetry()
 
 api_get_telemetry()
 {
-    if [ "$MODE" == "ATLAS" ]; then
-        read_telemetry
-    elif [ "$MODE" == "SARA2" ]; then
-        read_telemetry
-    elif [ "$MODE" == "SIU" ]; then
-        read_telemetry
-    fi
+    read_telemetry
 }
 
 api_get_protocol()
