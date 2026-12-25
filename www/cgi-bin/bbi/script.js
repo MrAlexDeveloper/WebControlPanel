@@ -772,9 +772,28 @@ function telemetry(data) {
         if (el) el.innerHTML = html;
     };
 
-    setTelemetryRowVisible('row_ps1', Array.isArray(data.ps1));
-    setTelemetryRowVisible('row_ps2', Array.isArray(data.ps2));
+    const channels = [
+        { key: 'ps1',  row: 'row_ps1',  chk: 'ps1_checkbox',  chart: 'telemetry_chart1' },
+        { key: 'ps2',  row: 'row_ps2',  chk: 'ps2_checkbox',  chart: 'telemetry_chart2' },
+        { key: 'hkld', row: 'row_hkld', chk: 'hkld_checkbox', chart: 'telemetry_chart3' }
+    ];
+
+    const hasAny = channels.some(ch => Array.isArray(data[ch.key]));
+    if (hasAny) {
+        channels.forEach(ch => {
+            const active = Array.isArray(data[ch.key]);
+            setTelemetryRowVisible(ch.row, active);
+            setTelemetryRowVisible(ch.chk, active);
+
+            const chartEl = document.getElementById(ch.chart);
+            if (chartEl) {
+                const userVisible = localStorage.getItem('vis_' + ch.chart) !== '0';
+                chartEl.style.display = (active && userVisible) ? 'block' : 'none';
+            }
+        });
+    }
     setTelemetryRowVisible('row_bpos', data.bpos !== undefined);
+
 
     setLabel('fld_appuptime_label', data.appuptime_label);
     setVal('fld_appuptime', data.appuptime || '-');
@@ -816,9 +835,6 @@ function telemetry(data) {
             zeroVolt: data['ps1_zero_volt'],
             unit: data['ps1_phys_avg_u'] ?? ''
         });
-    } else {
-        setTelemetryRowVisible('telemetry_chart1', false);
-        setTelemetryRowVisible('ps1_checkbox', false);
     }
 
     if (Array.isArray(data.ps2)) {
@@ -830,9 +846,6 @@ function telemetry(data) {
             zeroVolt: data['ps2_zero_volt'],
             unit: data['ps2_phys_avg_u'] ?? ''
         });
-    } else {
-        setTelemetryRowVisible('telemetry_chart2', false);
-        setTelemetryRowVisible('ps2_checkbox', false);
     }
 
     if (Array.isArray(data.hkld)) {
@@ -844,9 +857,6 @@ function telemetry(data) {
             zeroVolt: data['hkld_zero_volt'],
             unit: data['hkld_phys_avg_u'] ?? ''
         });
-    } else {
-        setTelemetryRowVisible('telemetry_chart3', false);
-        setTelemetryRowVisible('hkld_checkbox', false);
     }
 }
 
