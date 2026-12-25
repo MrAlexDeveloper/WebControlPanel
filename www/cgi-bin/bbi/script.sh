@@ -11,7 +11,7 @@ DEV_NAME="ББИ II"
 MODE_NAME="---"
 
 if [ ! -f ${ROOTDIR}/.ATLAS -a ! -f ${ROOTDIR}/.SARA2 -a ! -f ${ROOTDIR}/.SIU ]; then
-    touch ${ROOTDIR}/.ATLAS
+    touch "${ROOTDIR}/.ATLAS"
 fi
 
 if [ -f ${ROOTDIR}/.ATLAS ]; then
@@ -24,6 +24,7 @@ if [ -f ${ROOTDIR}/.ATLAS ]; then
     STATUSFILE="${APPDIR}/atlas.sts"
     TELEMETRYFILE="${TMPDIR}/telemetry-atlas.txt"
     ATLAS_DIR="${APPDIR}"
+    touch "${ATLAS_DIR}/.ATLAS"
 fi
 
 if [ -f ${ROOTDIR}/.SARA2 ]; then
@@ -35,6 +36,7 @@ if [ -f ${ROOTDIR}/.SARA2 ]; then
     STATUSFILE="${APPDIR}/sara2.sts"
     TELEMETRYFILE="${TMPDIR}/telemetry-sara2.txt"
     SARA2_DIR="${APPDIR}"
+    touch "${SARA2_DIR}/.SARA2"
 fi
 
 if [ -f ${ROOTDIR}/.SIU ]; then
@@ -47,6 +49,7 @@ if [ -f ${ROOTDIR}/.SIU ]; then
     STATUSFILE="${APPDIR}/siu.sts"
     TELEMETRYFILE="${TMPDIR}/telemetry-siu.txt"
     SIU_DIR="${APPDIR}"
+    touch "${SIU_DIR}/.SIU"
 fi
 
 APPCTRL="app-ctrl"
@@ -85,9 +88,57 @@ log()
     echo $NN $EE "$*" >> "${LOG_FILE_UPDATE}"
 }
 
+urldecode()
+{
+    awk 'BEGIN {
+        for (i = 0; i < 256; i++) hex[sprintf("%02X", i)] = sprintf("%c", i)
+    }
+    {
+        gsub(/\+/, " ")
+        while (match($0, /%[0-9A-Fa-f]{2}/)) {
+            code = toupper(substr($0, RSTART + 1, 2))
+            $0 = substr($0, 1, RSTART - 1) hex[code] substr($0, RSTART + 3)
+        }
+        print
+    }'
+}
+
+read_post_data()
+{
+    if [ -z "$POST_READ_DONE" ]; then
+        if [ -n "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 0 ]; then
+            read -r -n "$CONTENT_LENGTH" POST_DATA
+        fi
+        POST_READ_DONE=1
+    fi
+}
+
+get_post_param()
+{
+    printf '%s' "$POST_DATA" | awk -v key="$1" '
+    BEGIN {
+        RS = "&"
+        for (i = 0; i < 256; i++) hex[sprintf("%02X", i)] = sprintf("%c", i)
+    }
+    {
+        idx = index($0, "=")
+        if (idx > 0 && substr($0, 1, idx - 1) == key) {
+            val = substr($0, idx + 1)
+            gsub(/\+/, " ", val)
+            while (match(val, /%[0-9A-Fa-f]{2}/)) {
+                code = toupper(substr(val, RSTART + 1, 2))
+                val = substr(val, 1, RSTART - 1) hex[code] substr(val, RSTART + 3)
+            }
+            printf "%s", val
+            exit
+        }
+    }'
+}
+
 
 get_app_uptime()
 {
+    APP_UPTIME_LABEL="Время_работы"
     APP_UPTIME="---"
     if [ ! -z "${APP_NAME}" ]; then
         APP_UPTIME=$(ps -o comm,etime | awk '$1 == "'${APP_NAME}'" {printf "%s", $2} END {print ""}')
@@ -118,12 +169,7 @@ set_system_time()
     echo "Content-type: text/plain; charset=utf-8"
     echo ""
 
-    touch ${LOG_FILE_SETUP}
-    tail -c ${LOG_FILE_MAX_SIZE} ${LOG_FILE_SETUP} > ${LOG_FILE_SETUP}.tmp
-    mv ${LOG_FILE_SETUP}.tmp ${LOG_FILE_SETUP} >/dev/null 2>&1
-
     get_system_time
-    echo "${DATE}" >> ${LOG_FILE_SETUP}
 
     # Очищаем от потенциально опасных символов (оставляем только цифры и точку)
     RAW_TIME=$(echo "$QUERY_STRING" | sed 's/set_time=//')
@@ -135,13 +181,10 @@ set_system_time()
         return
     fi
     if date -s "$CLEAN_TIME" >/dev/null 2>&1; then
-        echo "${DATE} SET DATE/TIME: $CLEAN_TIME" >> ${LOG_FILE_SETUP}
         hwclock -w -u >/dev/null 2>&1
-        # Возвращаем новое время обратно
         get_system_time
         echo "$DATE<br>[$TIMEZONE]"
     else
-        echo "${DATE} SET DATE/TIME TO '$CLEAN_TIME' FAILED" >> ${LOG_FILE_SETUP}
         echo "ERR_SET_DATE_FAILED"
     fi
 }
@@ -177,7 +220,7 @@ get_versions()
 get_error_in_telemetry()
 {
     if [ -r "${TELEMETRYFILE}" ]; then
-        while IFS=' ' read -r key val1 val2 val3 $val4 $val5 $val6 $val7; do
+        while IFS=' ' read -r key val1 val2 val3 val4 val5 val6 val7; do
             set -- $key $val1 $val2 $val3 $val4 $val5 $val6 $val7
             case "$1" in
                 sendto1:) SENDSTATUS1="$2 $3 $4 $5 $6 $7" ;;
@@ -196,7 +239,7 @@ api_get_status()
 
     local TIME="$DATE<br>[$TIMEZONE]"
 
-    IPADR=$(ip addr show 2>/dev/null | awk '/inet / {print$2}' | cut -d '/' -f 1 | head -n 1)
+    IPADR=$(ip addr show 2>/dev/null | awk '/inet / && /eth0/ {print$2}' | cut -d '/' -f 1 | head -n 1)
 
     chmod u+x,u-w,g-rwx,o-rwx ${APPDIR}/${APP_NAME} >/dev/null 2>&1
     chmod u+x,u-w,g-rwx,o-rwx ${APPDIR}/${APPCTRL}  >/dev/null 2>&1
@@ -258,17 +301,11 @@ api_get_network()
 
 api_save_network()
 {
-    if [ ! -z "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 0 ]; then
-        read -n "${CONTENT_LENGTH}" POST_DATA
-        DECODED_DATA=$(printf '%b' $(echo "$POST_DATA" | sed 's/%/\\x/g'))
-    fi
-
-    # Декодирование параметров (простая замена %XX символов, если требуется)
-    # и получение переменные ip, gw, mac, ssh, ftp, http, lang, sno
-    NEW_IP=$(echo   "$DECODED_DATA" | grep -oE 'net_ip=[^&]+'   | cut -d= -f2)
-    NEW_MSK=$(echo  "$DECODED_DATA" | grep -oE 'net_mask=[^&]+' | cut -d= -f2)
-    NEW_GW=$(echo   "$DECODED_DATA" | grep -oE 'net_gw=[^&]+'   | cut -d= -f2)
-    NEW_MAC=$(echo  "$DECODED_DATA" | grep -oE 'net_mac=[^&]+'  | cut -d= -f2 | sed 's/%3A/:/g') # замена url-encoded двоеточий
+    read_post_data
+    NEW_IP=$( get_post_param "net_ip")
+    NEW_MSK=$(get_post_param "net_mask")
+    NEW_GW=$( get_post_param "net_gw")
+    NEW_MAC=$(get_post_param "net_mac")
 
     setup --ip "$NEW_IP" --msk "$NEW_MSK" --gw "$NEW_GW" --mac  "$NEW_MAC" >/dev/null 2>&1
 
@@ -280,10 +317,10 @@ api_save_network()
 api_get_services()
 {
     # читается вывод /bin/setup/ и формируется JSON-строка
-    STR=$(setup)
-    SSH=$(echo  "$STR" | grep "ssh:"   | awk '{print $2}')
-    FTP=$(echo  "$STR" | grep "ftp:"   | awk '{print $2}')
-    HTTP=$(echo "$STR" | grep "http:"  | awk '{print $2}')
+    local STR=$(setup)
+    local SSH=$(echo  "$STR" | grep "ssh:"   | awk '{print $2}')
+    local FTP=$(echo  "$STR" | grep "ftp:"   | awk '{print $2}')
+    local HTTP=$(echo "$STR" | grep "http:"  | awk '{print $2}')
 
     echo "Content-type: application/json"
     echo "Cache-Control: no-cache"
@@ -297,18 +334,12 @@ api_get_services()
 
 api_save_services()
 {
-    if [ ! -z "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 0 ]; then
-        read -n "${CONTENT_LENGTH}" POST_DATA
-        DECODED_DATA=$(printf '%b' $(echo "$POST_DATA" | sed 's/%/\\x/g'))
-    fi
+    read_post_data
+    NEW_SSH=$( get_post_param "ssh")
+    NEW_FTP=$( get_post_param "ftp")
+    NEW_HTTP=$(get_post_param "http")
 
-    # Декодирование параметров (простая замена %XX символов, если требуется)
-    # и получение переменные ip, gw, mac, ssh, ftp, http, lang, sno
-    NEW_SSH=$(echo  "$DECODED_DATA" | grep -oE 'ssh=[^&]+'  | cut -d= -f2)
-    NEW_FTP=$(echo  "$DECODED_DATA" | grep -oE 'ftp=[^&]+'  | cut -d= -f2)
-    NEW_HTTP=$(echo "$DECODED_DATA" | grep -oE 'http=[^&]+' | cut -d= -f2)
-
-    setup --ssh  "$NEW_SSH" --ftp  "$NEW_FTP" --http "$NEW_HTTP" >/dev/null 2>&1
+    setup --ssh "$NEW_SSH" --ftp "$NEW_FTP" --http "$NEW_HTTP" >/dev/null 2>&1
 
     #echo "Content-Type: text/plain; charset=UTF-8"
     echo "Content-Type: text/plain"
@@ -334,17 +365,11 @@ api_get_misc_config()
 
 api_save_misc_config()
 {
-    if [ ! -z "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 0 ]; then
-        read -n "${CONTENT_LENGTH}" POST_DATA
-        DECODED_DATA=$(printf '%b' $(echo "$POST_DATA" | sed 's/%/\\x/g'))
-    fi
+    read_post_data
+    NEW_LANG=$( get_post_param "lang")
+    NEW_SERNO=$(get_post_param "serno")
 
-    # Декодирование параметров (простая замена %XX символов, если требуется)
-    # и получение переменные ip, gw, mac, ssh, ftp, http, lang, sno
-    NEW_LANG=$(echo  "$DECODED_DATA" | grep -oE 'lang=[^&]+'  | cut -d= -f2)
-    NEW_SERNO=$(echo "$DECODED_DATA" | grep -oE 'serno=[^&]+' | cut -d= -f2)
-
-    setup -- lang "$NEW_LANG" --sno "$NEW_SERNO" >/dev/null 2>&1
+    setup --lang "$NEW_LANG" --sno "$NEW_SERNO" >/dev/null 2>&1
 
     echo "Content-Type: text/plain"
     echo ""
@@ -368,7 +393,7 @@ EOF
 
 }
 
-read_telemetry()
+api_get_telemetry()
 {
     get_app_uptime
 
@@ -379,23 +404,25 @@ read_telemetry()
     if [ ! -f "${TELEMETRYFILE}" ]; then
         echo "{"
         echo "  \"mode\":   \"${MODE}\","
-        echo "  \"appuptime\": \"${APP_UPTIME:-0}\""
+        echo "  \"appuptime\": \"${APP_UPTIME:-0}\","
+        echo "  \"appuptime_label\": \"${APP_UPTIME_LABEL:-Online_Time}\""
         echo "}"
         return
     fi
 
-    awk -v uptime="${APP_UPTIME:-0}" -v mode="${MODE}" '
+    awk -v uptime="${APP_UPTIME:-0}" -v uptime_label="${APP_UPTIME_LABEL:-Online_Time}" -v mode="${MODE}" '
     BEGIN {
         print "{"
         printf "  \"mode\":      \"%s\",", mode
-        printf "  \"appuptime\": \"%s\"", uptime
+        printf "  \"appuptime\": \"%s\",", uptime
+        printf "  \"appuptime_label\": \"%s\"", uptime_label
     }
     NF >= 2 && $1 ~ /:$/ {
         gsub(/\r/, "")
         key = $1
         sub(/:$/, "", key)
 
-        if (key == "ch1" || key == "ch2" || key == "ch3" || key == "ch4" || key == "ps1" || key == "ps2" || key == "hkld") {
+        if (key == "ps1"  || key == "ps2" || key == "hkld" || key == "ch1" || key == "ch2" || key == "ch3" || key == "ch4") {
             printf ",\n  \"%s\": [", key
             for (i = 2; i <= NF; i++) {
                 printf "%s%s", (i > 2 ? "," : ""), $i
@@ -414,51 +441,6 @@ read_telemetry()
         print "\n}"
     }
     ' "${TELEMETRYFILE}" 2>/dev/null || echo "{\"mode\":\"${MODE}\",\"appuptime\":\"${APP_UPTIME:-0}\"}"
-}
-
-read_sara2_telemetry()
-{
-    get_app_uptime
-
-    echo "Content-type: application/json"
-    echo "Cache-Control: no-cache"
-    echo ""
-
-    awk -v uptime="${APP_UPTIME:-0}" mode="${MODE}" '
-    BEGIN {
-        print "{"
-        printf "  \"mode\":      \"%s\",", mode
-        printf "  \"appuptime\": \"%s\"", uptime
-    }
-    NF >= 2 && $1 ~ /:$/ {
-        gsub(/\r/, "")
-        key = $1
-        sub(/:$/, "", key)
-
-        if (key == "ch1" || key == "ch2" || key == "ch3") {
-            printf ",\n  \"%s\": [", key
-            for (i = 2; i <= NF; i++) {
-                printf "%s%s", (i > 2 ? "," : ""), $i
-            }
-            printf "]"
-        } else if (NF == 3) {
-            printf ",\n  \"%s\": \"%s\"", key, $2
-            printf ",\n  \"%s_u\": \"%s\"", key, $3
-        } else {
-            val = substr($0, index($0, $2))
-            gsub(/"/, "\\\"", val)
-            printf ",\n  \"%s\": \"%s\"", key, val
-        }
-    }
-    END {
-        print "\n}"
-    }
-    ' "${TELEMETRYFILE}" 2>/dev/null || echo "{\"mode\":\"${MODE}\",\"appuptime\":\"${APP_UPTIME:-0}\"}"
-}
-
-api_get_telemetry()
-{
-    read_telemetry
 }
 
 api_get_protocol()
@@ -468,9 +450,11 @@ api_get_protocol()
         #LINES=$(wc -l ${APPLOGFILE} | awk {'print $1'})
         #CONTENT=$(tac ${APPLOGFILE} 2>/dev/null | sed ':a;N;$!ba;s/\n/\\n/g')
         LINES=100
-        CONTENT=$(tail -n ${LINES} ${APPLOGFILE} 2>/dev/null | tac | sed ':a;N;$!ba;s/\n/\\n/g')
+        CONTENT=$(tail -n "${LINES}" "${APPLOGFILE}" 2>/dev/null | tac | sed 's/\\/\\\\/g; s/"/\\"/g' | sed ':a;N;$!ba;s/\n/\\n/g')
+
     fi
-    echo "Content-Type: text/plain; charset=application/json"
+    echo "Content-type: application/json"
+    echo "Cache-Control: no-cache"
     echo ""
     echo "{"
     echo "  \"lines\":   \"${LINES}\","
@@ -480,25 +464,22 @@ api_get_protocol()
 
 api_save_atlas_config()
 {
-    if [ ! -z "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 0 ]; then
-        read -n "${CONTENT_LENGTH}" POST_DATA
-        DECODED_DATA=$(printf '%b' $(echo "$POST_DATA" | sed 's/%/\\x/g'))
-    fi
+    read_post_data
+    HOST1=$(   get_post_param "host1")
 
-    HOST1=$(echo  "$DECODED_DATA" | grep -oE 'host1=[^&]+'     | cut -d= -f2)
-    PORT11=$(echo "$DECODED_DATA" | grep -oE 'port11=[^&]+'    | cut -d= -f2)
-    PORT12=$(echo "$DECODED_DATA" | grep -oE 'port12=[^&]+'    | cut -d= -f2)
+    PORT11=$(  get_post_param "port11")
+    PORT12=$(  get_post_param "port12")
+    HOST2=$(   get_post_param "host2")
+    PORT21=$(  get_post_param "port21")
+    PORT22=$(  get_post_param "port22")
+    HOST3=$(   get_post_param "host3")
+    PORT31=$(  get_post_param "port31")
+    PORT32=$(  get_post_param "port32")
+    PROTOVER=$(get_post_param "proto_ver")
 
-    HOST2=$(echo  "$DECODED_DATA" | grep -oE 'host2=[^&]+'     | cut -d= -f2)
-    PORT21=$(echo "$DECODED_DATA" | grep -oE 'port21=[^&]+'    | cut -d= -f2)
-    PORT22=$(echo "$DECODED_DATA" | grep -oE 'port22=[^&]+'    | cut -d= -f2)
-
-    HOST3=$(echo  "$DECODED_DATA" | grep -oE 'host3=[^&]+'     | cut -d= -f2)
-    PORT31=$(echo "$DECODED_DATA" | grep -oE 'port31=[^&]+'    | cut -d= -f2)
-    PORT32=$(echo "$DECODED_DATA" | grep -oE 'port32=[^&]+'    | cut -d= -f2)
-
-    PROTOVER=$(echo "$DECODED_DATA" | grep -oE 'proto_ver=[^&]+' | cut -d= -f2)
-    CHANNELS=$(echo "$DECODED_DATA" | grep -oE 'channels=[^&]+'  | cut -d= -f2)
+    CHNUM_PRESS1=$(get_post_param "press1_chnum")
+    CHNUM_PRESS2=$(get_post_param "press2_chnum")
+    CHNUM_HKLD=$(  get_post_param "hkld_chnum")
 
     local head="${CFGFILE}.head"
     awk '/^#/ && !done { print; next } { done=1 }' "${CFGFILE}" > "${head}"
@@ -517,7 +498,10 @@ api_save_atlas_config()
     printf "port32=%d\n\n"    "$PORT32"    >> ${CFGFILE}.new
 
     printf "proto_ver=%s\n"   "$PROTOVER"  >> ${CFGFILE}.new
-    printf "channels=%s\n"    "$CHANNELS"  >> ${CFGFILE}.new
+
+    printf "press1_chnum=%-4s       # [1..4]\n" "$CHNUM_PRESS1" >> ${CFGFILE}.new
+    printf "press2_chnum=%-4s       # [1..4]\n" "$CHNUM_PRESS2" >> ${CFGFILE}.new
+    printf "hkld_chnum=%-4s         # [1..4]\n" "$CHNUM_HKLD"   >> ${CFGFILE}.new
 
     echo "" >> ${CFGFILE}.new
 
@@ -536,22 +520,18 @@ api_save_atlas_config()
     echo "SUCCESS"
 }
 
-api_save_aps_config()
+api_save_siu_config()
 {
-    if [ ! -z "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 0 ]; then
-        read -n "${CONTENT_LENGTH}" POST_DATA
-        DECODED_DATA=$(printf '%b' $(echo "$POST_DATA" | sed 's/%/\\x/g'))
-    fi
-
-    local ads_cmd_port=$(echo  "$DECODED_DATA" | grep -oE 'ads_cmd_port=[^&]+'  | cut -d= -f2)
-    local ads_data_port=$(echo "$DECODED_DATA" | grep -oE 'ads_data_port=[^&]+' | cut -d= -f2)
-    local ss_cmd_port=$(echo   "$DECODED_DATA" | grep -oE 'ss_cmd_port=[^&]+'   | cut -d= -f2)
-    local ss_dats_port=$(echo  "$DECODED_DATA" | grep -oE 'ss_dats_port=[^&]+'  | cut -d= -f2)
-    local dtr_cmd_port=$(echo  "$DECODED_DATA" | grep -oE 'dtr_cmd_port=[^&]+'  | cut -d= -f2)
-    local dtr_data_port=$(echo "$DECODED_DATA" | grep -oE 'dtr_data_port=[^&]+' | cut -d= -f2)
-    local systemunits=$(echo   "$DECODED_DATA" | grep -oE 'systemunits=[^&]+'   | cut -d= -f2)
-    local decimal=$(echo       "$DECODED_DATA" | grep -oE 'decimal=[^&]+'       | cut -d= -f2)
-    local channels=$(echo      "$DECODED_DATA" | grep -oE 'channels=[^&]+'      | cut -d= -f2)
+    read_post_data
+    ads_cmd_port=$( get_post_param "ads_cmd_port")
+    ads_data_port=$(get_post_param "ads_data_port")
+    ss_cmd_port=$(  get_post_param "ss_cmd_port")
+    ss_dats_port=$( get_post_param "ss_dats_port")
+    dtr_cmd_port=$( get_post_param "dtr_cmd_port")
+    dtr_data_port=$(get_post_param "dtr_data_port")
+    systemunits=$(  get_post_param "systemunits")
+    decimal=$(      get_post_param "decimal")
+    channels=$(     get_post_param "channels")
 
     local head="${CFGFILE}.head"
     awk '/^#/ && !done { print; next } { done=1 }' "${CFGFILE}" > "${head}"
@@ -566,7 +546,7 @@ api_save_aps_config()
     printf "dtr_data_port=%d\n" "$dtr_data_port" >> ${CFGFILE}.new
     printf "systemunits=%s\n"   "$systemunits"   >> ${CFGFILE}.new
     printf "decimal=%s\n"       "$decimal"       >> ${CFGFILE}.new
-    printf "channels=%s\n"      "$channels    "  >> ${CFGFILE}.new
+    printf "channels=%s\n"      "$channels"      >> ${CFGFILE}.new
 
     local current_date="$(date +%c)"
     awk -v d="# Updated: ${current_date}" '
@@ -588,8 +568,8 @@ api_get_sara2_config()
     if [ ! -s "${CFGFILE}" ]; then
         local current_date="$(date +%c)"
         printf "# $current_date\n#\n"  > "${CFGFILE}"
-        printf "ServerPort=13672\n"    >> ${CFGFILE}
-        printf "BroadcastPort=13678\n" >> ${CFGFILE}
+        printf "ServerPort=13675\n"    >> ${CFGFILE}
+        printf "BroadcastPort=13677\n" >> ${CFGFILE}
     fi
     echo "Content-Type: text/plain; charset=UTF-8"
     echo ""
@@ -598,13 +578,9 @@ api_get_sara2_config()
 
 api_save_sara2_config()
 {
-    if [ ! -z "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 0 ]; then
-        read -n "${CONTENT_LENGTH}" POST_DATA
-        DECODED_DATA=$(printf '%b' $(echo "$POST_DATA" | sed 's/%/\\x/g'))
-    fi
-
-    local SERVERPORT=$(echo    "$DECODED_DATA" | grep -oE 'ServerPort=[^&]+'    | cut -d= -f2)
-    local BROADCASTPORT=$(echo "$DECODED_DATA" | grep -oE 'BroadcastPort=[^&]+' | cut -d= -f2)
+    read_post_data
+    SERVERPORT=$(get_post_param "ServerPort")
+    BROADCASTPORT=$(get_post_param "BroadcastPort")
 
     local head="${CFGFILE}.head"
     awk '/^#/ && !done { print; next } { done=1 }' "${CFGFILE}" > "${head}"
@@ -651,28 +627,24 @@ api_get_adc_config()
 
 api_save_adc_config()
 {
-    if [ ! -z "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 0 ]; then
-        read -n "${CONTENT_LENGTH}" POST_DATA
-        DECODED_DATA=$(printf '%b' $(echo "$POST_DATA" | sed 's/%/\\x/g'))
-    fi
+    read_post_data
+    REF=$(get_post_param "ref" | tr ',' '.')
 
     cp -v "${ADCCFGFILE}" "${ADCCFGFILE}.bak" >/dev/null 2>&1
-
-    REF=$(echo "$DECODED_DATA" | grep -oE 'ref=[^&]+'   | cut -d= -f2 | sed 's/%2C/./; s/,/./')
     if grep -q "^ref=" "${ADCCFGFILE}"; then
         sed "s/^ref=.*/ref=${REF}/" -i "${ADCCFGFILE}"
     else
         echo "ref=${REF}\n" >> "${ADCCFGFILE}"
     fi
 
-    SCALE=$(printf "%0.16f" $(echo "${REF}/((2^23)-1)" | bc -l))
+    local SCALE=$(printf "%0.16f" $(echo "${REF}/((2^23)-1)" | bc -l))
     #if grep -q "^scale=" "${ADCCFGFILE}"; then
     #    sed "s/^scale=.*/scale=${SCALE}/" -i "${ADCCFGFILE}"
     #else
     #    echo "scale=${SCALE}\n" >> "${ADCCFGFILE}"
     #fi
 
-    echo "" >> ${ADCCFGFILE}.new
+    #echo "" >> ${ADCCFGFILE}.new
 
     local current_date="$(date +%c)"
     awk -v d="# Updated: ${current_date}" '
@@ -714,20 +686,15 @@ EOF
 
 api_save_wits_config()
 {
-    if [ ! -z "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 0 ]; then
-        read -n "${CONTENT_LENGTH}" POST_DATA
-        DECODED_DATA=$(printf '%b' $(echo "$POST_DATA" | sed 's/%/\\x/g'))
-    fi
-
-    PORT=$(echo      "$DECODED_DATA" | grep -oE 'port=[^&]+'      | cut -d= -f2)
-    WELLID=$(echo    "$DECODED_DATA" | grep -oE 'wellid=[^&]+'    | cut -d= -f2 | sed 's/\+/_/g; s/%3A/_/g; s/%2C/_/g; s/,/_/g; s/\./_/g')
-    RECID=$(echo     "$DECODED_DATA" | grep -oE 'recid=[^&]+'     | cut -d= -f2)
-    PS1_CODE=$(echo  "$DECODED_DATA" | grep -oE 'ps1_code=[^&]+'  | cut -d= -f2)
-    PS2_CODE=$(echo  "$DECODED_DATA" | grep -oE 'ps2_code=[^&]+'  | cut -d= -f2)
-    HKLD_CODE=$(echo "$DECODED_DATA" | grep -oE 'hkld_code=[^&]+' | cut -d= -f2)
-    ENC1_CODE=$(echo "$DECODED_DATA" | grep -oE 'enc1_code=[^&]+' | cut -d= -f2)
-    ENC2_CODE=$(echo "$DECODED_DATA" | grep -oE 'enc2_code=[^&]+' | cut -d= -f2)
-
+    read_post_data
+    PORT=$(     get_post_param "port")
+    WELLID=$(   get_post_param "wellid" | tr ' :.,' '____')
+    RECID=$(    get_post_param "recid")
+    PS1_CODE=$( get_post_param "ps1_code")
+    PS2_CODE=$( get_post_param "ps2_code")
+    HKLD_CODE=$(get_post_param "hkld_code")
+    ENC1_CODE=$(get_post_param "enc1_code")
+    ENC2_CODE=$(get_post_param "enc2_code")
 
     local head="${WITSCFGFILE}.head"
     awk '/^#/ && !done { print; next } { done=1 }' "${WITSCFGFILE}" > "${head}"
@@ -784,7 +751,7 @@ keep_last_files()
     local PATTERN="$3"
 
     cmd="ls -rt1 $WORKDIR | grep -E \"^${PATTERN}\" | head -n -${MAX}"
-    FILES=$(eval "$cmd")
+    FILES=$($cmd)
     #log "FILES: $FILES"
     for file in $FILES; do
        rm -rf "$WORKDIR/$file" >/dev/null 2>&1
@@ -882,7 +849,7 @@ save_binary()
     log -n "HASH:    $CALCULATED_HASH - "
     if [ "$CALCULATED_HASH" != "$EXPECTED_HASH" ]; then
         msg="ERR_HASH_MISMATCH"
-        echo "{msg}"
+        echo "${msg}"
         log "WRONG"
         log -e "${msg}\n"
         rm -f "$RAWFILE" >/dev/null 2>&1
@@ -945,8 +912,8 @@ update_app()
         BACKUPDIR="${STASHDIR}/${TARGET_NAME}-${DATE}"
         log "BACKUP:  $TARGET_FILE -> $BACKUPDIR"
         mkdir -p $BACKUPDIR >/dev/null 2>&1
-        cmd="cp -f $TARGET_FILE $BACKUPDIR/ 2>&1"
-        TEXT=$(eval "$cmd")
+        cmd="cp -f $TARGET_FILE $BACKUPDIR/"
+        TEXT=$($cmd 2>&1)
         if [ $? -ne 0 ]; then
             msg="ERR_BACKUP_FAILED"
             echo "${msg}"
@@ -959,15 +926,15 @@ update_app()
     fi
 
     # deleting more than five backups.
-    keep_last_files 5 "${STASHDIR}" "${TARGET_NAME}-[0-9]{8}-[0-9]{4}"
+    keep_last_files 5 "${STASHDIR}" "${TARGET_NAME}-[0-9]{8}-[0-9]{6}"
     local NUM="$?"
     [ $NUM -ne 0 ] && log "BACKUP:  ${NUM} OLD RECORDS REMOVED"
 
     sync
 
     # replacing the current firmware
-    cmd="cp -fv ${UNPACK_DIR}/${TARGET_NAME} ${TARGET_FILE} 2>&1"
-    TEXT=$(eval ${cmd})
+    cmd="cp -fv ${UNPACK_DIR}/${TARGET_NAME} ${TARGET_FILE}"
+    TEXT=$(${cmd} 2>&1)
     if [ $? -ne 0 ]; then
         msg="ERR_UPDATE_FAILED"
         echo "${msg}"
@@ -1008,8 +975,8 @@ update_wcp()
         BACKUPDIR="${STASHDIR}/www-${DATE}"
         log "BACKUP:  $WWWDIR -> $BACKUPDIR"
         mkdir -p $BACKUPDIR >/dev/null 2>&1
-        cmd="cp -rf $WWWDIR/* $BACKUPDIR 2>&1"
-        TEXT=$(eval ${cmd})
+        cmd="cp -rf $WWWDIR/. $BACKUPDIR"
+        TEXT=$(${cmd} 2>&1)
         if [ $? -ne 0 ]; then
             msg="ERR_BACKUP_FAILED"
             echo "${msg}"
@@ -1023,16 +990,16 @@ update_wcp()
     sync
 
     # deleting more than 5 backups
-    keep_last_files 5 "${STASHDIR}" "www-[0-9]{8}-[0-9]{4}"
+    keep_last_files 5 "${STASHDIR}" "www-[0-9]{8}-[0-9]{6}"
     local NUM="$?"
     [ $NUM -ne 0 ] && log "BACKUP:  ${NUM} OLD RECORDS REMOVED"
 
     # replacement of the current version
     [ ! -d "${WWWDIR}" ] && log "$(mkdir -p ${WWWDIR} 2>&1)"
-    rm -rfv ${WWWDIR}\* >/dev/null 2>&1
+    rm -rfv "${WWWDIR:?}"/* >/dev/null 2>&1
     log "UDGRADE: ${UNPACK_DIR} -> ${WWWDIR}"
-    cmd="cp -rf ${UNPACK_DIR}/* ${WWWDIR} 2>&1"
-    TEXT=$(eval ${cmd})
+    cmd="cp -rf ${UNPACK_DIR}/. ${WWWDIR}"
+    TEXT=$(${cmd} 2>&1)
     if [ $? -ne 0 ]; then
         msg="ERR_UPDATE_FAILED"
         echo "${msg}"
@@ -1078,8 +1045,8 @@ update_firmware()
     BACKUPDIR="${STASHDIR}/uboot-${DATE}"
     log "BACKUP:  $UBOOTDIR -> $BACKUPDIR"
     mkdir -p $BACKUPDIR >/dev/null 2>&1
-    cmd="cp -rf ${UBOOTDIR}/* ${BACKUPDIR} 2>&1"
-    TEXT=$(eval ${cmd})
+    cmd="cp -rf ${UBOOTDIR}/. ${BACKUPDIR}"
+    TEXT=$(${cmd} 2>&1)
     if [ $? -ne 0 ]; then
         msg="ERR_BACKUP_FAILED"
         echo "${msg}"
@@ -1092,15 +1059,15 @@ update_firmware()
     sync
 
     # deleting more than 5 backups
-    keep_last_files 5 "${STASHDIR}" "uboot-[0-9]{8}-[0-9]{4}"
+    keep_last_files 5 "${STASHDIR}" "uboot-[0-9]{8}-[0-9]{6}"
     local NUM="$?"
     [ $NUM -ne 0 ] && log "BACKUP:  ${NUM} OLD RECORDS REMOVED"
 
     # replacement of the current version
-    rm -rfv ${WWWDIR}\* >/dev/null 2>&1
+    rm -rfv "${WWWDIR:?}"/* >/dev/null 2>&1
     log "UDGRADE: $UNPACK_DIR -> $UBOOTDIR"
-    cmd="cp -rf ${UNPACK_DIR}/* ${UBOOTDIR} 2>&1"
-    TEXT=$(eval ${cmd})
+    cmd="cp -rf ${UNPACK_DIR}/. ${UBOOTDIR}"
+    TEXT=$(${cmd} 2>&1)
     if [ $? -ne 0 ]; then
         msg="ERR_UPDATE_FAILED"
         echo "${msg}"
@@ -1124,7 +1091,7 @@ update_firmware()
 #-----------------------------------------------------------
 # Main()
 #
-# API РОУТЕР ДЛЯ AJAX
+# API ROUTER FOR AJAX
 # This block handles background requests and 
 # immediately terminates the script via `exit 0`.
 #
@@ -1134,47 +1101,71 @@ if echo "$QUERY_STRING" | grep -q "api_get_bbi_mode"; then
     echo ""
     if [ -f "${ROOTDIR}/.ATLAS" ]; then
         rm -f ${ROOTDIR}/.SARA2 >/dev/null 2>&1
+        rm -f ${SARA2_DIR}/.SARA2 >/dev/null 2>&1
+
         rm -f ${ROOTDIR}/.SIU >/dev/null 2>&1
+        rm -f ${SIU_DIR}/.SIU >/dev/null 2>&1
+
+        touch "${ATLAS_DIR}/.ATLAS" >/dev/null 2>&1
         echo "ATLAS"
+
     elif [ -f "${ROOTDIR}/.SARA2" ]; then
         rm -f ${ROOTDIR}/.SIU >/dev/null 2>&1
+        rm -f ${SIU_DIR}/.SIU >/dev/null 2>&1
+
+        touch "${SARA2_DIR}/.SARA2" >/dev/null 2>&1
         echo "SARA2"
+
     elif [ -f "${ROOTDIR}/.SIU" ]; then
+        touch "${SIU_DIR}/.SIU" >/dev/null 2>&1
         echo "SIU"
+
     else
-        > "${ROOTDIR}/.ATLAS"
-        > "${ATLAS_DIR}/.ATLAS"
+        touch "${ROOTDIR}/.ATLAS" >/dev/null 2>&1
+        touch "${ATLAS_DIR}/.ATLAS" >/dev/null 2>&1
         echo "ATLAS"
     fi
     exit 0
 fi
 
 if echo "$QUERY_STRING" | grep -q "api_set_bbi_mode"; then
-    if [ ! -z "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 0 ]; then
-        read -n "${CONTENT_LENGTH}" POST_DATA
-        DECODED_DATA=$(printf '%b' $(echo "$POST_DATA" | sed 's/%/\\x/g'))
-    fi
+    read_post_data
+    bbimode=$(get_post_param "bbimode")
 
-    bbimode=$(echo "$DECODED_DATA" | grep -oE 'bbimode=[^&]+'  | cut -d= -f2)
     if [ "$bbimode" == "ATLAS" ]; then
-        rm -f ${ROOTDIR}/.SARA2 >/dev/null 2>&1
+        rm -f ${ROOTDIR}/.SARA2   >/dev/null 2>&1
+        rm -f ${SARA2_DIR}/.SARA2 >/dev/null 2>&1
+
         rm -f ${ROOTDIR}/.SIU >/dev/null 2>&1
-        > ${ROOTDIR}/.ATLAS >/dev/null 2>&1
-        > ${ATLAS_DIR}/.ATLAS >/dev/null 2>&1
+        rm -f ${SIU_DIR}/.SIU >/dev/null 2>&1
+
+        touch ${ROOTDIR}/.ATLAS   >/dev/null 2>&1
+        touch ${ATLAS_DIR}/.ATLAS >/dev/null 2>&1
+
         MODE=$bbimode
 
     elif [ "$bbimode" == "SARA2" ]; then
-        rm -f ${ROOTDIR}/.ATLAS >/dev/null 2>&1
+        rm -f ${ROOTDIR}/.ATLAS   >/dev/null 2>&1
+        rm -f ${ATLAS_DIR}/.ATLAS >/dev/null 2>&1
+
         rm -f ${ROOTDIR}/.SIU >/dev/null 2>&1
-        > ${ROOTDIR}/.SARA2 >/dev/null 2>&1
-        > ${SARA2_DIR}/.SARA2 >/dev/null 2>&1
+        rm -f ${SIU_DIR}/.SIU >/dev/null 2>&1
+
+        touch ${ROOTDIR}/.SARA2   >/dev/null 2>&1
+        touch ${SARA2_DIR}/.SARA2 >/dev/null 2>&1
+
         MODE=$bbimode
 
     elif [ "$bbimode" == "SIU" ]; then
-        rm -f ${ROOTDIR}/.ATLAS >/dev/null 2>&1
-        rm -f ${ROOTDIR}/.SARA2 >/dev/null 2>&1
-        > ${ROOTDIR}/.SIU >/dev/null 2>&1
-        > ${SIU_DIR}/.SIU >/dev/null 2>&1
+        rm -f ${ROOTDIR}/.ATLAS   >/dev/null 2>&1
+        rm -f ${ATLAS_DIR}/.ATLAS >/dev/null 2>&1
+
+        rm -f ${ROOTDIR}/.SARA2   >/dev/null 2>&1
+        rm -f ${SARA2_DIR}/.SARA2 >/dev/null 2>&1
+
+        touch ${ROOTDIR}/.SIU >/dev/null 2>&1
+        touch ${SIU_DIR}/.SIU >/dev/null 2>&1
+
         MODE=$bbimode
     else
         echo "Content-Type: text/plain"
@@ -1265,15 +1256,15 @@ if echo "$QUERY_STRING" | grep -q "api_save_sara2_config"; then
     exit 0
 fi
 
-if echo "$QUERY_STRING" | grep -q "api_get_aps_config"; then
+if echo "$QUERY_STRING" | grep -q "api_get_siu_config"; then
     echo "Content-Type: text/plain; charset=UTF-8"
     echo ""
     cat "${CFGFILE}" 2>/dev/null
     exit 0
 fi
 
-if echo "$QUERY_STRING" | grep -q "api_save_aps_config"; then
-    api_save_aps_config
+if echo "$QUERY_STRING" | grep -q "api_save_siu_config"; then
+    api_save_siu_config
     exit 0
 fi
 
@@ -1332,7 +1323,8 @@ fi
 if echo "$QUERY_STRING" | grep -q "api_action_reboot"; then
     echo -e "Content-Type: text/plain\n"
     echo "REBOOTING"
-    (sleep 1; reboot) &
+    # (sleep 1; reboot) &
+    (sleep 1; reboot) </dev/null >/dev/null 2>&1 &
     exit 0
 fi
 
@@ -1349,6 +1341,48 @@ if echo "$QUERY_STRING" | grep -q "api_app_status"; then
         echo "RUNNING"
     else
         echo "STOPPED"
+    fi
+    exit 0
+fi
+
+if echo "$QUERY_STRING" | grep -q "api_sara2_get_bpos"; then
+
+    local RESPONSE=$(echo -e "/api/get_bpos\n" | nc -w 2 -n 127.0.0.1 8100 2>/dev/null)
+
+    echo "Content-type: application/json"
+    echo "Cache-Control: no-cache"
+    echo ""
+    if [ -n "$RESPONSE" ]; then
+        echo "$RESPONSE"
+    else
+        echo "{\"status\": \"ERROR\", \"msg\": \"No response\"}"
+    fi
+    exit 0
+fi
+
+if echo "$QUERY_STRING" | grep -q "api_sara2_set_bpos"; then
+
+    read_post_data
+    local BPOS=$(get_post_param "block_height")
+    if [ -z "$BPOS" ]; then
+        echo "Content-type: application/json"
+        echo "Cache-Control: no-cache"
+        echo ""
+        echo "{\"status\": \"ERROR\", \"msg\": \"Block height value not specified\"}"
+        exit 0
+    fi
+
+    local ENC1=$(get_post_param "enc1")
+
+    local RESPONSE=$(printf "/api/set_bpos?bpos=%s&enc1=%s\n\n" "$BPOS" "$ENC1" | nc -w 2 -n 127.0.0.1 8100 2>/dev/null)
+
+    echo "Content-type: application/json"
+    echo "Cache-Control: no-cache"
+    echo ""
+    if [ -n "$RESPONSE" ]; then
+        echo "$RESPONSE"
+    else
+        echo "{\"status\": \"ERROR\", \"msg\": \"No response\"}"
     fi
     exit 0
 fi
@@ -1407,7 +1441,7 @@ if [ ! -z "${UPLOAD_APP}" ] || [ ! -z "${UPLOAD_WCP}" ] || [ ! -z "${UPLOAD_FMW}
     FNAME=$(echo "$QUERY_STRING" | sed -n "s/.*fn=\([^&]*\).*/\1/p")
     EXT="" ; [ "${FNAME%.*}" != "${FNAME}" ] && EXT="${FNAME##*.}"
 
-    TARGETNAME = "a5ebaca"
+    TARGETNAME="a5ebaca"
     if [ ! -z "${UPLOAD_APP}" ]; then 
         STR=$(echo "$FNAME" | grep esz7-term)
         if [ ! -z "$STR" ]; then
@@ -1458,7 +1492,7 @@ if [ ! -z "${UPLOAD_APP}" ] || [ ! -z "${UPLOAD_WCP}" ] || [ ! -z "${UPLOAD_FMW}
     fi
 
     if [ "$EXT" != "zip" ]; then
-        msg"ERR_ARCH_EXT_WRONG"
+        msg="ERR_ARCH_EXT_WRONG"
         echo "${msg}"
         log -e "${msg}\n"
         exit 0
@@ -1469,8 +1503,8 @@ if [ ! -z "${UPLOAD_APP}" ] || [ ! -z "${UPLOAD_WCP}" ] || [ ! -z "${UPLOAD_FMW}
     # ls "$UNPACK_DIR" -tlp | grep '/$'  | head -n 1
     [ -d "$UNPACK_DIR" ] && rm -rf "$UNPACK_DIR" >/dev/null 2>&1
     log "UNPACK:  $SAVED_FILENAME"
-    cmd="unzip -o -d ${UNPACK_DIR} ${SAVED_FILENAME} 2>&1"
-    TEXT=$(eval ${cmd})
+    cmd="unzip -o -d ${UNPACK_DIR} ${SAVED_FILENAME}"
+    TEXT=$(${cmd} 2>&1)
     if [ $? -ne 0 ]; then
         msg="ERR_UNPACK_FAILED"
         echo "${msg}"
@@ -1492,8 +1526,8 @@ if [ ! -z "${UPLOAD_APP}" ] || [ ! -z "${UPLOAD_WCP}" ] || [ ! -z "${UPLOAD_FMW}
     fi
     log "READY:   ${SAVED_FILENAME}:${DIRNAME} -> ${UNPACK_DIR}"
 
-    cmd="mv -f ${UNPACK_DIR}/${DIRNAME}/* ${UNPACK_DIR}/ >/dev/null 2>&1"
-    TEXT=$(eval ${cmd})
+    cmd="mv -f ${UNPACK_DIR}/${DIRNAME}/. ${UNPACK_DIR}/"
+    TEXT=$(${cmd} 2>&1)
     if [ $? -ne 0 ]; then
         msg="ERR_UNPACK_FAILED"
         echo "${msg}"
@@ -1513,7 +1547,6 @@ if [ ! -z "${UPLOAD_APP}" ] || [ ! -z "${UPLOAD_WCP}" ] || [ ! -z "${UPLOAD_FMW}
     elif [ ! -z "${UPLOAD_FMW}" ]; then
         update_firmware "${UNPACK_DIR}"
     fi
-    exit 0
 
     if [ -d "${UNPACK_DIR}" ]; then
         rm -rf "${UNPACK_DIR}" >/dev/null 2>&1

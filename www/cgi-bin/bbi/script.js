@@ -1,13 +1,66 @@
 let refreshStatusInterval = null;
 let refreshTelemetryInterval = null;
 let refreshProtocolInterval = null;
-let currentMode = "ATLAS";
+let refreshBPOSInterval = null;
+
+function message_close()
+{
+    ['message-container-center', 'message-container-right-top'].forEach(id => {
+        const container = document.getElementById(id);
+        if (container) container.innerHTML = '';
+    });
+}
 
 function message_no_answer(err)
 {
     const msg = "Нет ответа";
-    console.info("AJAX: No answer:", err);
     message(msg + "\n" + (err?.message || err), 'error', 15000);
+}
+
+function message_action(text, type = 'info', timeout = 5000, style = '')
+{
+    message(text, type, 10000, style, 'center');
+}
+
+function message(text, type = 'info', timeout = 5000, style = '', position = 'right-top')
+{
+    const containerId = (position === 'center') ? 'message-container-center' : 'message-container-right-top';
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    container.innerHTML = '';
+
+    const oldTimerId = container.getAttribute('data-message-timer');
+    if (oldTimerId) {
+        clearTimeout(parseInt(oldTimerId, 10));
+    }
+
+    const el = document.createElement('div');
+    el.className = `custom-message ${type}`;
+
+    const htmlText = text.replace(/\r?\n/g, '<br>');
+    el.innerHTML = `
+        <span class="custom-message-text">${htmlText}</span>
+        <span class="custom-message-close" onclick="this.parentElement.remove();">&times;</span>`;
+
+    if (style !== '') {
+        el.style.cssText += "; " + style;
+    }
+
+    container.appendChild(el);
+
+    setTimeout(() => {
+        if (el.parentNode) el.classList.add('show');
+    }, 10);
+
+    const newTimerId = setTimeout(() => {
+        if (el.parentNode) {
+            el.classList.remove('show');
+            el.addEventListener('transitionend', () => el.remove());
+        }
+    }, timeout);
+
+    container.setAttribute('data-message-timer', newTimerId);
 }
 
 function check_500_status(status)
@@ -30,48 +83,79 @@ function settings_updated(result)
     if (code === 0) {
         return 0;
     }
+
     if (code === 'SUCCESS') {
         message("Настройки обновлены", "info");
         return 1;
     }
+
+    const trimmed = result.trim();
+
+    if (trimmed.startsWith('{')) {
+        try {
+            const parsed = JSON.parse(trimmed);
+            if (parsed.status === 'OK') {
+                message("Настройки обновлены", "info");
+                return 1;
+            }
+            const errText = parsed.msg ? String(parsed.msg) : trimmed;
+            message("Ошибка при сохранении настроек\n\n[" + errText + "]", 'error');
+            return 0;
+        } catch (e) {
+            ;
+        }
+    }
+
+    if (trimmed.startsWith('status=')) {
+        const parsed = Object.fromEntries(
+            trimmed.split(/\s+/).map(pair => {
+                const [key, ...val] = pair.split('=');
+                return [key, val.join('=')];
+            })
+        );
+
+        if (parsed.status === 'OK') {
+            message("Настройки обновлены", "info");
+            return 1;
+        }
+
+        const errText = parsed.msg ? parsed.msg.replace(/_/g, ' ') : trimmed;
+        message("Ошибка при сохранении настроек\n\n[" + errText + "]", 'error');
+        return 0;
+    }
+
     message("Ошибка при сохранении настроек\n\n[" + result + "]", 'error');
     return 0;
 }
+
 
 function switchView(viewName)
 {
     document.querySelectorAll('.page-view').forEach(el => el.style.display = 'none');
     document.querySelectorAll('.sidebar a').forEach(el => el.classList.remove('active'));
 
-    if (viewName === 'telemetry') {
-        const targetMode = (typeof MODE !== 'undefined' ? MODE : currentMode).toLowerCase();
-        ['atlas', 'sara2', 'siu'].forEach(mode => {
-            const el = document.getElementById(`view_${viewName}_${mode}`);
-            if (el) {
-                el.style.display = (mode === targetMode) ? 'block' : 'none';
-            } else {
-                console.warn("Ошибка: не найден блок страницы с ID:", `view_${viewName}_${mode}`);
-            }
-        });
+    const viewEl = document.getElementById('view_' + viewName);
+    if (viewEl) {
+        viewEl.style.display = 'block';
     } else {
-        const viewEl = document.getElementById('view_' + viewName);
-        if (viewEl) {
-            viewEl.style.display = 'block';
-        } else {
-            console.warn("Ошибка: не найден блок страницы с ID: view_" + viewName);
-        }
+        console.warn("Ошибка: не найден блок страницы с ID: view_" + viewName);
+    }
 
-        const menuEl = document.getElementById('menu_' + viewName);
-        if (menuEl) {
-            menuEl.classList.add('active');
-        } else {
-            console.warn("Ошибка: не найден элемент меню с ID: menu_" + viewName);
-        }
+    const menuEl = document.getElementById('menu_' + viewName);
+    if (menuEl) {
+        menuEl.classList.add('active');
+    } else {
+        console.warn("Ошибка: не найден элемент меню с ID: menu_" + viewName);
     }
 
     clearInterval(refreshStatusInterval);
     clearInterval(refreshTelemetryInterval);
     clearInterval(refreshProtocolInterval);
+    clearInterval(refreshBPOSInterval);
+
+    if (typeof setBposEditMode === 'function' && isEditingBpos) {
+        setBposEditMode(false);
+    }
 
     if (viewName === 'status') {
         loadStatus();
@@ -80,6 +164,9 @@ function switchView(viewName)
         loadAtlasConfig();
     } else if (viewName === 'sara2cfg') {
         loadSara2Config();
+    } else if (viewName === 'sara2setbpos') {
+        Sara2LoadBPOS();
+        refreshBPOSInterval = setInterval(Sara2LoadBPOS, 1000);
     } else if (viewName === 'siucfg') {
         loadSIUConfig();
     } else if (viewName === 'adccfg') {
@@ -95,6 +182,7 @@ function switchView(viewName)
     } else if (viewName === 'bbimode') {
         loadBBIMode();
     } else if (viewName === 'telemetry') {
+        resetTelemetryView();
         loadTelemetry();
         refreshTelemetryInterval = setInterval(loadTelemetry, 1000);
     } else if (viewName === 'protocol') {
@@ -185,7 +273,6 @@ function loadStatus()
         })
         .then(data => {
             message_close();
-            currentMode = data.mode;
             document.getElementById('lbl_time'     ).innerHTML = data.time;
             document.getElementById('lbl_sysuptime').innerText = data.sysuptime;
             document.getElementById('lbl_serial'   ).innerText = data.serial;
@@ -200,7 +287,7 @@ function loadStatus()
 
             const btnStartRestart = document.getElementById('btn_start_restart');
             const el = document.getElementById('lbl_status');
-            el.innerText = data.status.trim();
+            el.innerText = (data.status || 'STOP').trim()
             if (data.status === 'RUN') {
                 el.style.backgroundColor = '#e2f0d9';
                 el.style.color = '#155724';
@@ -266,7 +353,7 @@ function loadVersions()
     wcp.classList.add('version-loading');
     fmw.classList.add('version-loading');
 
-    fetch("?action=api_get_versions")
+    fetch("?api_get_versions")
         .then(response => {
             if (!response.ok) {
                 throw new Error("Системная ошибка\n\n" + response.status);
@@ -379,120 +466,6 @@ function saveMiscConfig(event)
     submitConfigForm(event, 'configFormSerialNo', '?api_save_misc_config', 'btn_misc_cancel');
 }
 
-// Общий помощник для отправки форм настроек
-function submitConfigForm(event, formId, endpoint, cancelBtnId = null, onSuccessCallback = null)
-{
-    event.preventDefault();
-
-    const form = document.getElementById(formId);
-    if (!form) return;
-
-    const submitBtn = form.querySelector('button[type="submit"]');
-    const cancelBtn = cancelBtnId ? document.getElementById(cancelBtnId) : null;
-
-    let originalBtnHtml = "";
-    if (submitBtn) {
-        const currentWidth = submitBtn.getBoundingClientRect().width;
-        submitBtn.style.width = currentWidth + 'px';
-        originalBtnHtml = submitBtn.innerHTML;
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="spinner"></span>Сохранение...';
-        submitBtn.style.opacity = "0.74";
-    }
-    if (cancelBtn) cancelBtn.disabled = true;
-
-    const formData = new URLSearchParams(new FormData(form));
-
-    fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: formData.toString()
-    })
-    .then(response => response.text())
-    .then(result => {
-        const ok = settings_updated(result);
-        if (ok && typeof onSuccessCallback === 'function') {
-            onSuccessCallback(result, form);
-        }
-    })
-    .catch(err => message_no_answer(err))
-    .finally(() => {
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = originalBtnHtml || "Сохранить изменения";
-            submitBtn.style.opacity = "1";
-            submitBtn.style.width = '';
-        }
-        if (cancelBtn) cancelBtn.disabled = false;
-    });
-}
-
-const CHART_SCALE_KEYS = {
-    sara2: 'sara2_chart_scale_mode',
-    atlas: 'atlas_chart_scale_mode',
-    siu:   'siu_chart_scale_mode'
-};
-
-const lastChartData = {};
-
-function onChartScaleChange(selectEl)
-{
-    const mode = selectEl.id.replace('sel_', '').replace('_chart_scale', '');
-    const storageKey = CHART_SCALE_KEYS[mode] || CHART_SCALE_KEYS.atlas;
-
-    localStorage.setItem(storageKey, selectEl.value);
-
-    Object.keys(lastChartData).forEach(canvasId => {
-        if (!canvasId.startsWith(mode + '_')) return;
-        const canvas = document.getElementById(canvasId);
-        if (canvas && canvas.style.display !== 'none') {
-            const item = lastChartData[canvasId];
-            drawChart(canvasId, item.data, item.title, item.color, item.opts);
-        }
-    });
-}
-
-function applySingleChartVisibility(canvasId, isVisible)
-{
-    const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
-
-    canvas.style.display = isVisible ? 'block' : 'none';
-
-    if (isVisible && lastChartData[canvasId]) {
-        const item = lastChartData[canvasId];
-        drawChart(canvasId, item.data, item.title, item.color, item.opts);
-    }
-}
-
-function onSingleChartToggle(checkbox)
-{
-    const targetId = checkbox.getAttribute('data-target');
-    if (!targetId) return;
-
-    localStorage.setItem('vis_' + targetId, checkbox.checked ? '1' : '0');
-    applySingleChartVisibility(targetId, checkbox.checked);
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    ['sara2', 'atlas', 'siu'].forEach(prefix => {
-        const sel = document.getElementById(`sel_${prefix}_chart_scale`);
-        if (sel) {
-            sel.value = localStorage.getItem(CHART_SCALE_KEYS[prefix]) || 'auto';
-        }
-
-        document.querySelectorAll(`.chk-${prefix}-chart-toggle`).forEach(chk => {
-            const targetId = chk.dataset.target;
-            if (!targetId) return;
-
-            const saved = localStorage.getItem('vis_' + targetId);
-            const isVisible = (saved !== '0');
-            chk.checked = isVisible;
-            applySingleChartVisibility(targetId, isVisible);
-        });
-    });
-});
-
 function getMetricsParts(rawVal, opts, isDiff = false)
 {
     const adcScale = parseFloat(opts.adcScale) || 0;
@@ -524,6 +497,41 @@ function formatAlignedPair(maxParts, minParts)
     return { maxText, minText };
 }
 
+function onChartScaleChange(selectEl)
+{
+    localStorage.setItem(CHART_SCALE_STORAGE_KEY, selectEl.value);
+
+    Object.keys(lastChartData).forEach(canvasId => {
+        const canvas = document.getElementById(canvasId);
+        if (canvas && canvas.style.display !== 'none') {
+            const item = lastChartData[canvasId];
+            drawChart(canvasId, item.data, item.title, item.color, item.opts);
+        }
+    });
+}
+
+function applySingleChartVisibility(canvasId, isVisible)
+{
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+
+    canvas.style.display = isVisible ? 'block' : 'none';
+
+    if (isVisible && lastChartData[canvasId]) {
+        const item = lastChartData[canvasId];
+        drawChart(canvasId, item.data, item.title, item.color, item.opts);
+    }
+}
+
+function onSingleChartToggle(checkbox)
+{
+    const targetId = checkbox.getAttribute('data-target');
+    if (!targetId) return;
+
+    localStorage.setItem('vis_' + targetId, checkbox.checked ? '1' : '0');
+    applySingleChartVisibility(targetId, checkbox.checked);
+}
+
 function drawChart(canvasId, data, title = '', color = '#007bff', opts = {})
 {
     const canvas = document.getElementById(canvasId);
@@ -532,8 +540,6 @@ function drawChart(canvasId, data, title = '', color = '#007bff', opts = {})
     lastChartData[canvasId] = { data, title, color, opts };
 
     const adcScale = parseFloat(opts.adcScale) || 0;
-    const mode = canvasId.split('_')[0];
-    const storageKey = CHART_SCALE_KEYS[mode] || CHART_SCALE_KEYS.atlas;
 
     const rect = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
@@ -567,8 +573,8 @@ function drawChart(canvasId, data, title = '', color = '#007bff', opts = {})
     const ADC_POS_FS = 8388607;  // +Vref ((1 << 23) - 1)
     const ADC_NEG_FS = -8388608; // -Vref
 
-    const sel = document.getElementById(`sel_${mode}_chart_scale`);
-    const scaleMode = sel ? sel.value : (localStorage.getItem(storageKey) || 'auto');
+    const sel = document.getElementById('sel_chart_scale');
+    const scaleMode = sel ? sel.value : (localStorage.getItem(CHART_SCALE_STORAGE_KEY) || 'auto');
 
     let min, max;
     if (scaleMode === 'bipolar') {
@@ -636,7 +642,7 @@ function drawChart(canvasId, data, title = '', color = '#007bff', opts = {})
         ctx.fillText(String(idx), x, padTop + plotH + 5);
     }
 
-    // Нулевая пунктирная линия (рисуется всегда, когда ноль попадает в диапазон оси Y)
+    // Нулевая пунктирная линия
     if (min < 0 && max > 0) {
         const zeroY = padTop + plotH - (0 - min) * scaleY;
         ctx.strokeStyle = '#bbb';
@@ -694,97 +700,157 @@ function drawChart(canvasId, data, title = '', color = '#007bff', opts = {})
     ctx.textAlign = 'left';
 }
 
-function clear_telemetry_fields()
-{
-    const ids = [
-        'fld_atlas_appuptime', 'fld_atlas_ch1', 'fld_atlas_ch2', 'fld_atlas_ch3', 'fld_atlas_enc1', 'fld_atlas_enc2',
-        'fld_sara2_appuptime', 'fld_sara2_ch1', 'fld_sara2_ch2', 'fld_sara2_ch3', 'fld_sara2_bpos', 'fld_sara2_enc1', 'fld_sara2_enc2',
-        'fld_siu_appuptime',   'fld_siu_ch1',   'fld_siu_ch2',   'fld_siu_ch3',   'fld_siu_bpos',   'fld_siu_enc1',   'fld_siu_enc2'
-    ];
-    ids.forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.innerHTML = "-";
+const lastChartData = {};
+const CHART_SCALE_STORAGE_KEY = 'telemetry_chart_scale';
+
+function initTelemetryControls() {
+    const sel = document.getElementById('sel_chart_scale');
+    if (sel) {
+        sel.value = localStorage.getItem(CHART_SCALE_STORAGE_KEY) || 'auto';
+    }
+
+    document.querySelectorAll('.chk-chart-toggle').forEach(chk => {
+        const targetId = chk.dataset.target;
+        if (!targetId) return;
+
+        const saved = localStorage.getItem('vis_' + targetId);
+        const isVisible = (saved !== '0');
+        chk.checked = isVisible;
+        applySingleChartVisibility(targetId, isVisible);
     });
 }
 
-function telemetry_atlas(data)
-{
+function resetTelemetryView() {
+    const textIds = [
+        'fld_appuptime',
+        'fld_ps1_1', 'fld_ps1_2', 'fld_ps1_3',
+        'fld_ps2_1', 'fld_ps2_2', 'fld_ps2_3',
+        'fld_ps3_1', 'fld_ps3_2', 'fld_ps3_3',
+        'fld_bpos',  'fld_enc1',  'fld_enc2'
+    ];
+    textIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = '&nbsp;';
+    });
+
+    [1, 2, 3].forEach(i => {
+        const canvasId = `telemetry_chart${i}`;
+        delete lastChartData[canvasId];
+
+        const canvas = document.getElementById(canvasId);
+        if (canvas) {
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+    });
+}
+
+function setTelemetryRowVisible(rowId, isVisible) {
+    const row = document.getElementById(rowId);
+    if (row) {
+        row.style.display = isVisible ? 'contents' : 'none';
+    }
+}
+
+function telemetry(data) {
     if (!data || typeof data !== 'object') {
         console.warn('[telemetry] Invalid or empty data:', data);
+        message('[telemetry] Invalid or empty data\n', "error");
         return;
     }
 
-    const col1 = [data.ps1_avg,   data.ps2_avg,   data.hkld_avg].map(v => String(v ?? '-'));
-    const col2 = [data.ps1_avg_v, data.ps2_avg_v, data.hkld_avg_v].map(v => String(v ?? '-'));
+    const block = document.getElementById('view_telemetry');
+    if (!block || block.style.display === 'none') return;
 
-    document.getElementById('fld_atlas_ps1').innerHTML  = col1[0] + "&nbsp;" + col2[0] + (data.ps1_avg_v_u ?? ' ')  + "&nbsp;";
-    document.getElementById('fld_atlas_ps2').innerHTML  = col1[1] + "&nbsp;" + col2[1] + (data.ps2_avg_v_u ?? ' ')  + "&nbsp;";
-    document.getElementById('fld_atlas_hkld').innerHTML = col1[2] + "&nbsp;" + col2[2] + (data.hkld_avg_v_u ?? ' ') + "&nbsp;";
+    const setLabel = (id, text) => {
+        const el = document.getElementById(id);
+        if (el && text) el.textContent = String(text).replace(/_/g, ' ').trim();
+    };
 
-    document.getElementById('fld_atlas_enc1').innerHTML = (data.enc1 ?? '-');
-    document.getElementById('fld_atlas_enc2').innerHTML = (data.enc2 ?? '-');
-    document.getElementById('fld_atlas_appuptime').innerHTML = data.appuptime || "-";
+    const setVal = (id, html) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = html;
+    };
+
+    setTelemetryRowVisible('row_ps1', Array.isArray(data.ps1));
+    setTelemetryRowVisible('row_ps2', Array.isArray(data.ps2));
+    setTelemetryRowVisible('row_bpos', data.bpos !== undefined);
+
+    setLabel('fld_appuptime_label', data.appuptime_label);
+    setVal('fld_appuptime', data.appuptime || '-');
+
+    setLabel(`fld_ps1_label`, data.ps1_name);
+    setVal(`fld_ps1_1`,    data.ps1_avg ?? '-');
+    setVal(`fld_ps1_2`, `${data.ps1_avg_v ?? '-'} ${data.ps1_avg_v_u ?? ''}`.trim());
+    setVal(`fld_ps1_3`, `${data.ps1_phys_avg ?? ''} ${data.ps1_phys_avg_u ?? ''}`.trim());
+
+    setLabel(`fld_ps2_label`, data.ps2_name);
+    setVal(`fld_ps2_1`,    data.ps2_avg ?? '-');
+    setVal(`fld_ps2_2`, `${data.ps2_avg_v ?? '-'} ${data.ps2_avg_v_u ?? ''}`.trim());
+    setVal(`fld_ps2_3`, `${data.ps2_phys_avg ?? ''} ${data.ps2_phys_avg_u ?? ''}`.trim());
+
+    setLabel(`fld_hkld_label`, data.hkld_name);
+    setVal(`fld_hkld_1`,    data.hkld_avg ?? '-');
+    setVal(`fld_hkld_2`, `${data.hkld_avg_v ?? '-'} ${data.hkld_avg_v_u ?? ''}`.trim());
+    setVal(`fld_hkld_3`, `${data.hkld_phys_avg ?? ''} ${data.hkld_phys_avg_u ?? ''}`.trim());
+
+    setLabel('fld_bpos_label', data.bpos_name ?? '\u00A0');
+    setVal('fld_bpos', `${data.bpos ?? ''} ${data.bpos_u ?? ''}`.trim());
+
+    setLabel('fld_enc1_label', data.enc1_name);
+    setVal('fld_enc1', data.enc1 ?? '-');
+
+    setLabel('fld_enc2_label', data.enc2_name);
+    setVal('fld_enc2', data.enc2 ?? '-');
 
     const adcScale = parseFloat(data.adc_scale) || 0;
+    const chartColors = { 1: '#007bff', 2: '#007bff', 3: '#28a745' };
+    const defaultUnits = { 1: 'Pa', 2: 'Pa', 3: 'N' };
 
     if (Array.isArray(data.ps1)) {
-        drawChart('atlas_chart_ps1', data.ps1, 'Давление №1 (PS1)', '#007bff', {
-            adcScale, slope: data.ch1_slope, offset: data.ch1_offset, zeroVolt: data.ch1_zero_volt
+        const title = data['ps1_chart_name'] ?? 'Chart №1';
+        drawChart(`telemetry_chart1`, data.ps1, title.replace(/_/g,' '), chartColors[1], {
+            adcScale,
+            slope: data['ps1_slope'],
+            offset: data['ps1_offset'],
+            zeroVolt: data['ps1_zero_volt'],
+            unit: data['ps1_phys_avg_u'] ?? ''
         });
+    } else {
+        setTelemetryRowVisible('telemetry_chart1', false);
+        setTelemetryRowVisible('ps1_checkbox', false);
     }
+
     if (Array.isArray(data.ps2)) {
-        drawChart('atlas_chart_ps2', data.ps2, 'Давление №2 (PS2)', '#28a745', {
-            adcScale, slope: data.ch2_slope, offset: data.ch2_offset, zeroVolt: data.ch2_zero_volt
+        const title = data['ps2_chart_name'] ?? 'Chart №2';
+        drawChart(`telemetry_chart2`, data.ps2, title.replace(/_/g,' '), chartColors[2], {
+            adcScale,
+            slope: data['ps2_slope'],
+            offset: data['ps2_offset'],
+            zeroVolt: data['ps2_zero_volt'],
+            unit: data['ps2_phys_avg_u'] ?? ''
         });
+    } else {
+        setTelemetryRowVisible('telemetry_chart2', false);
+        setTelemetryRowVisible('ps2_checkbox', false);
     }
-    if (Array.isArray(data.hkld), data.hkld_avg) {
-        drawChart('atlas_chart_hkld', data.hkld, 'Вес (HKLD)', '#28a745', {
-            adcScale, slope: data.ch3_slope, offset: data.ch3_offset, zeroVolt: data.ch3_zero_volt
+
+    if (Array.isArray(data.hkld)) {
+        const title = data['hkld_chart_name'] ?? 'Chart №2';
+        drawChart(`telemetry_chart3`, data.hkld, title.replace(/_/g,' '), chartColors[3], {
+            adcScale,
+            slope: data['hkld_slope'],
+            offset: data['hkld_offset'],
+            zeroVolt: data['hkld_zero_volt'],
+            unit: data['hkld_phys_avg_u'] ?? ''
         });
+    } else {
+        setTelemetryRowVisible('telemetry_chart3', false);
+        setTelemetryRowVisible('hkld_checkbox', false);
     }
 }
 
-function telemetry_sara2(data)
-{
-    if (!data || typeof data !== 'object') {
-        console.warn('[telemetry_sara2] Invalid or empty data:', data);
-        return;
-    }
-
-    const col1 = [data.ch1_avg,      data.ch2_avg,      data.ch3_avg].map(v => String(v ?? '-'));
-    const col2 = [data.ch1_avg_v,    data.ch2_avg_v,    data.ch3_avg_v].map(v => String(v ?? '-'));
-    const col3 = [data.ch1_phys_avg, data.ch2_phys_avg, data.ch3_phys_avg].map(v => String(v ?? '-'));
-
-    document.getElementById('fld_sara2_ch1').innerHTML = col1[0] + "&nbsp;" + col2[0] + (data.ch1_avg_v_u ?? ' ') + "&nbsp;" + col3[0] + (data.ch1_phys_avg_u ?? ' ');
-    document.getElementById('fld_sara2_ch2').innerHTML = col1[1] + "&nbsp;" + col2[1] + (data.ch2_avg_v_u ?? ' ') + "&nbsp;" + col3[1] + (data.ch2_phys_avg_u ?? ' ');
-    document.getElementById('fld_sara2_ch3').innerHTML = col1[2] + "&nbsp;" + col2[2] + (data.ch3_avg_v_u ?? ' ') + "&nbsp;" + col3[2] + (data.ch3_phys_avg_u ?? ' ');
-
-    document.getElementById('fld_sara2_bpos').innerHTML = (data.bpos ?? '-') + (data.bpos_u ?? ' ');
-    document.getElementById('fld_sara2_enc1').innerHTML = (data.enc1 ?? '-');
-    document.getElementById('fld_sara2_enc2').innerHTML = (data.enc2 ?? '-');
-    document.getElementById('fld_sara2_appuptime').innerHTML = data.appuptime || "-";
-
-    const adcScale = parseFloat(data.adc_scale) || 0;
-
-    if (Array.isArray(data.ch1)) {
-        drawChart('sara2_chart1', data.ch1, 'Давление №1 (PS1)', '#007bff', {
-            adcScale, slope: data.ch1_slope, offset: data.ch1_offset, zeroVolt: data.ch1_zero_volt, unit: data.ch1_phys_avg_u || 'Pa'
-        });
-    }
-    if (Array.isArray(data.ch2)) {
-        drawChart('sara2_chart2', data.ch2, 'Давление №2 (PS2)', '#28a745', {
-            adcScale, slope: data.ch2_slope, offset: data.ch2_offset, zeroVolt: data.ch2_zero_volt, unit: data.ch2_phys_avg_u || 'Pa'
-        });
-    }
-    if (Array.isArray(data.ch3)) {
-        drawChart('sara2_chart3', data.ch3, 'Вес (HKLD)', '#28a745', {
-            adcScale, slope: data.ch3_slope, offset: data.ch3_offset, zeroVolt: data.ch3_zero_volt, unit: data.ch3_phys_avg_u || 'N'
-        });
-    }
-}
-
-function loadTelemetry()
-{
+function loadTelemetry() {
     fetch('?api_get_telemetry')
         .then(async response => {
             if (!response.ok) {
@@ -798,23 +864,31 @@ function loadTelemetry()
         })
         .then(data => {
             if (!data || typeof data !== 'object') {
-                clear_telemetry_fields();
+                resetTelemetryView();
                 return;
             }
-
             message_close();
-
-            if (data.mode === 'ATLAS' || data.mode === 'SIU') {
-                telemetry_atlas(data);
-            } else if (data.mode === 'SARA2') {
-                telemetry_sara2(data);
-            }
+            telemetry(data);
         })
         .catch(err => {
-            clear_telemetry_fields();
+            resetTelemetryView();
             message_no_answer(err);
         });
 }
+
+window.addEventListener('resize', () => {
+    const view = document.getElementById('view_telemetry');
+    if (!view || view.style.display === 'none') return;
+
+    Object.keys(lastChartData).forEach(canvasId => {
+        const canvas = document.getElementById(canvasId);
+        if (canvas && canvas.style.display !== 'none') {
+            const item = lastChartData[canvasId];
+            drawChart(canvasId, item.data, item.title, item.color, item.opts);
+        }
+    });
+});
+
 
 function loadProtocol()
 {
@@ -850,7 +924,6 @@ function parseKeyValueConfig(data, form, keyMap = null)
             }
             key = keyMap[key];
         }
-
         const input = form ? form.elements[key] : document.getElementById('input_' + key);
         if (input) input.value = val;
     });
@@ -866,11 +939,11 @@ function loadAtlasConfig()
             if (!form) return;
 
             const fields = ['host1','port11','port12','host2','port21','port22',
-                            'host3','port31','port32','proto_ver', 'channels'];
+                            'host3','port31','port32','proto_ver',
+                            'press1_chnum', 'press2_chnum', 'hkld_chnum'];
             fields.forEach(f => {
                 if (form.elements[f]) form.elements[f].value = '';
             });
-
             parseKeyValueConfig(data, form);
         })
         .catch(err => message_no_answer(err));
@@ -878,7 +951,12 @@ function loadAtlasConfig()
 
 function saveAtlasConfig(event)
 {
-    submitConfigForm(event, 'configFormAtlas', '?api_save_atlas_config');
+    submitConfigForm(event, 'configFormAtlas', '?api_save_atlas_config', null, (result, form) => {
+        setTimeout(() => {
+            loadAtlasConfig();
+        }, 100);
+    });
+
 }
 
 function loadSara2Config()
@@ -887,11 +965,14 @@ function loadSara2Config()
         .then(response => response.text())
         .then(data => {
             message_close();
-            ['ServerPort', 'BroadcastPort'].forEach(f => {
-                const el = document.getElementById('input_' + f);
-                if (el) el.value = '';
+            const form = document.getElementById('configFormSara2');
+            if (!form) return;
+
+            const fields = ['ServerPort', 'BroadcastPort'];
+            fields.forEach(f => {
+                if (form.elements[f]) form.elements[f].value = '';
             });
-            parseKeyValueConfig(data, null);
+            parseKeyValueConfig(data, form);
         })
         .catch(err => message_no_answer(err));
 }
@@ -901,13 +982,109 @@ function saveSara2Config(event)
     submitConfigForm(event, 'configFormSara2', '?api_save_sara2_config');
 }
 
+let isEditingBpos = false;
+
+// Переключение между режимом просмотра (readonly) и редактирования
+function setBposEditMode(editing) {
+    isEditingBpos = editing;
+
+    const input = document.getElementById('input_block_height');
+    const submitBtn = document.getElementById('btn_sara2_bpos_submit');
+    const cancelBtn = document.getElementById('btn_sara2_bpos_cancel');
+
+    if (!input || !submitBtn) return;
+
+    if (editing) {
+        input.readOnly = false;
+        input.style.backgroundColor = '#ffffff';
+        input.style.color = '#212529';
+        input.style.cursor = 'text';
+        input.focus();
+        input.select();
+
+        submitBtn.textContent = 'Установить';
+        if (cancelBtn) cancelBtn.style.display = 'inline-block';
+    } else {
+        input.readOnly = true;
+        input.style.backgroundColor = '#e9ecef';
+        input.style.color = '#495057';
+        input.style.cursor = 'not-allowed';
+
+        submitBtn.textContent = 'Изменить';
+        if (cancelBtn) cancelBtn.style.display = 'none';
+    }
+}
+
+// Нажатие на "Отмена" или клавишу Escape
+function Sara2CancelBPOS() {
+    setBposEditMode(false);
+    Sara2LoadBPOS(); // Сразу возвращаем актуальное значение с устройства
+}
+
+// Загрузка данных (вызывается при открытии страницы и по таймеру)
+function Sara2LoadBPOS() {
+    fetch('?api_sara2_get_bpos')
+        .then(response => response.json())
+        .then(data => {
+            const form = document.getElementById('Sara2SetBPOS');
+            if (!form) return;
+
+            const fields = ['enc1', 'block_height', 'block_height_u'];
+            fields.forEach(f => {
+                // Если пользователь вводит высоту, не перезаписываем поле block_height таймером
+                if (f === 'block_height' && isEditingBpos) {
+                    return;
+                }
+                const input = form.elements[f];
+                if (input && data[f] !== undefined) {
+                    input.value = data[f];
+                }
+            });
+        })
+        .catch(err => message_no_answer(err));
+}
+
+function Sara2SetBPOS(event) {
+    event.preventDefault();
+
+    // 1. Если сейчас режим просмотра — открываем поле для ввода
+    if (!isEditingBpos) {
+        setBposEditMode(true);
+        return;
+    }
+
+    // 2. Если режим редактирования — отправляем форму через submitConfigForm
+    submitConfigForm(event, 'Sara2SetBPOS', '?api_sara2_set_bpos', 'btn_sara2_bpos_cancel', (result, form) => {
+        const data = JSON.parse(result);
+        const fields = ['enc1', 'block_height', 'block_height_u'];
+
+        fields.forEach(f => {
+            const input = form.elements[f];
+            if (input && data[f] !== undefined) {
+                input.value = data[f];
+            }
+        });
+
+        setTimeout(() => {
+            setBposEditMode(false);
+            Sara2LoadBPOS();
+
+            const view = document.getElementById('view_sara2setbpos');
+            if (view && view.style.display !== 'none') {
+                clearInterval(refreshBPOSInterval);
+                refreshBPOSInterval = setInterval(Sara2LoadBPOS, 1000);
+            }
+        }, 0);
+    });
+}
+
 function loadSIUConfig()
 {
-    fetch('?api_get_aps_config')
+    fetch('?api_get_siu_config')
         .then(response => response.text())
         .then(data => {
             message_close();
-            const form = document.getElementById('configFormAPS');
+            const form = document.getElementById('configFormSIU');
             if (!form) return;
 
             const fields = ['ads_cmd_port', 'ads_data_port',
@@ -917,15 +1094,14 @@ function loadSIUConfig()
             fields.forEach(f => {
                 if (form.elements[f]) form.elements[f].value = '';
             });
-
             parseKeyValueConfig(data, form);
         })
         .catch(err => message_no_answer(err));
 }
 
-function saveAPSConfig(event)
+function saveSIUConfig(event)
 {
-    submitConfigForm(event, 'configFormAPS', '?api_save_aps_config');
+    submitConfigForm(event, 'configFormSIU', '?api_save_siu_config');
 }
 
 function loadADCConfig()
@@ -940,7 +1116,6 @@ function loadADCConfig()
             ['ref', 'scale'].forEach(f => {
                 if (form.elements[f]) form.elements[f].value = '';
             });
-
             parseKeyValueConfig(data, form);
         })
         .catch(err => message_no_answer(err));
@@ -962,24 +1137,27 @@ function loadWitsConfig()
         .then(response => response.text())
         .then(data => {
             message_close();
+            const form = document.getElementById('configFormWits');
+            if (!form) return;
+
             const fields = ['port', 'wellid', 'recid', 'ps1_code', 'ps2_code',
                             'hkld_code', 'enc1_code', 'enc2_code'];
             fields.forEach(f => {
-                const el = document.getElementById('input_' + f);
-                if (el) el.value = '';
+                if (form.elements[f]) form.elements[f].value = '';
             });
 
             const keyMap = {
-                port:      'port',
-                rec01:     'wellid',
-                rec03:     'recid',
-                pressure1: 'ps1_code',
-                pressure2: 'ps2_code',
-                hookload:  'hkld_code',
-                encoder1:  'enc1_code',
-                encoder2:  'enc2_code'
+                'port'     : 'port',
+                'rec01'    : 'wellid',
+                'rec03'    : 'recid',
+                'pressure1': 'ps1_code',
+                'pressure2': 'ps2_code',
+                'hookload' : 'hkld_code',
+                'encoder1' : 'enc1_code',
+                'encoder2' : 'enc2_code'
             };
-            parseKeyValueConfig(data, null, keyMap);
+
+            parseKeyValueConfig(data, form, keyMap);
         })
         .catch(err => message_no_answer(err));
 }
@@ -987,6 +1165,55 @@ function loadWitsConfig()
 function saveWitsConfig(event)
 {
     submitConfigForm(event, 'configFormWits', '?api_save_wits_config');
+}
+
+// Общий помощник для отправки форм настроек
+function submitConfigForm(event, formId, endpoint, cancelBtnId = null, onSuccessCallback = null)
+{
+    event.preventDefault();
+
+    const form = document.getElementById(formId);
+    if (!form) return;
+
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const cancelBtn = cancelBtnId ? document.getElementById(cancelBtnId) : null;
+
+    let originalBtnHtml = "";
+    if (submitBtn) {
+        const currentWidth = submitBtn.getBoundingClientRect().width;
+        submitBtn.style.width = currentWidth + 'px';
+        originalBtnHtml = submitBtn.innerHTML;
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner"></span>Сохранение...';
+        submitBtn.style.opacity = "0.74";
+    }
+    if (cancelBtn) cancelBtn.disabled = true;
+
+    const formData = new URLSearchParams(new FormData(form));
+
+    fetch(endpoint, {
+
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: formData.toString()
+    })
+    .then(response => response.text())
+    .then(result => {
+        const ok = settings_updated(result);
+        if (ok && typeof onSuccessCallback === 'function') {
+            onSuccessCallback(result, form);
+        }
+    })
+    .catch(err => message_no_answer(err))
+    .finally(() => {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml || "Save";
+            submitBtn.style.opacity = "1";
+            submitBtn.style.width = '';
+        }
+        if (cancelBtn) cancelBtn.disabled = false;
+    });
 }
 
 function syncTime(button)
@@ -1037,7 +1264,7 @@ function updateBrowserClock()
 
 function fileSelectionCancel(input, text)
 {
-    console.log(input.id + " - выбор файла отменен", text);
+    console.info(input.id + " - выбор файла отменен", text);
     if (!input) return;
 
     const button = input.parentNode.querySelector('.btn-updates');
@@ -1067,7 +1294,7 @@ async function update_procedure(mode)
             message("Необходимо остановить систему перед обновлением прошивки", 'error');
             return;
         }
-        btn.innerText = 'Выбор файла...';
+        btn.innerText = 'Select file...';
         if (file_select !== null) {
             file_select.click();
         }
@@ -1135,10 +1362,11 @@ async function uploadFile(input)
                 return response.text();
             })
             .then(result => {
+                message_close();
                 const status = check_500_status(result);
                 if (status === 0) return;
 
-                console.log("Status: ", result);
+                console.info("Status: ", result);
                 const code = result.split(/\s+/)[0];
                 const note = "\n\nsee /var/log/" + action.trim() + ".log";
 
@@ -1201,58 +1429,46 @@ async function uploadFile(input)
     reader.readAsArrayBuffer(file);
 }
 
-function message_close()
+function setBBIMode(event)
 {
-    ['message-container-center', 'message-container-right-top'].forEach(id => {
-        const container = document.getElementById(id);
-        if (container) container.innerHTML = '';
-    });
-}
+    event.preventDefault();
 
-function message_action(text, type = 'info', timeout = 5000, style = '')
-{
-    message(text, type, 10000, style, 'center');
-}
+    const form = document.getElementById('configFormBBIMode');
+    if (!form) return;
 
-function message(text, type = 'info', timeout = 5000, style = '', position = 'right-top')
-{
-    const containerId = (position === 'center') ? 'message-container-center' : 'message-container-right-top';
-    const container = document.getElementById(containerId);
-    if (!container) return;
-
-    container.innerHTML = '';
-
-    const oldTimerId = container.getAttribute('data-message-timer');
-    if (oldTimerId) {
-        clearTimeout(parseInt(oldTimerId, 10));
+    const submitBtn = form.querySelector('button[type="submit"]');
+    let originalBtnHtml = "";
+    if (submitBtn) {
+        const currentWidth = submitBtn.getBoundingClientRect().width;
+        submitBtn.style.width = currentWidth + 'px';
+        originalBtnHtml = submitBtn.innerHTML;
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner"></span>Сохранение...';
+        submitBtn.style.opacity = "0.74";
     }
 
-    const el = document.createElement('div');
-    el.className = `custom-message ${type}`;
-
-    const htmlText = text.replace(/\r?\n/g, '<br>');
-    el.innerHTML = `
-        <span class="custom-message-text">${htmlText}</span>
-        <span class="custom-message-close" onclick="this.parentElement.remove();">&times;</span>`;
-
-    if (style !== '') {
-        el.style.cssText += "; " + style;
-    }
-
-    container.appendChild(el);
-
-    setTimeout(() => {
-        if (el.parentNode) el.classList.add('show');
-    }, 10);
-
-    const newTimerId = setTimeout(() => {
-        if (el.parentNode) {
-            el.classList.remove('show');
-            el.addEventListener('transitionend', () => el.remove());
+    const formData = new URLSearchParams(new FormData(form));
+    fetch('?api_set_bbi_mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: formData.toString()
+    })
+    .then(response => response.text())
+    .then(result => {
+        message_close();
+        if (check_500_status(result)) {
+            window.location.reload(true);
         }
-    }, timeout);
-
-    container.setAttribute('data-message-timer', newTimerId);
+    })
+    .catch(err => message_no_answer(err))
+    .finally(() => {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml || "Сохранить изменения";
+            submitBtn.style.opacity = "1";
+            submitBtn.style.width = '';
+        }
+    });
 }
 
 function loadBBIMode()
@@ -1278,48 +1494,6 @@ function loadBBIMode()
         .catch(err => message_no_answer(err));
 }
 
-function setBBIMode(event)
-{
-    event.preventDefault();
-
-    const form = document.getElementById('configFormBBIMode');
-    if (!form) return;
-
-    const submitBtn = form.querySelector('button[type="submit"]');
-    let originalBtnHtml = "";
-    if (submitBtn) {
-        const currentWidth = submitBtn.getBoundingClientRect().width;
-        submitBtn.style.width = currentWidth + 'px';
-        originalBtnHtml = submitBtn.innerHTML;
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="spinner"></span>Сохранение...';
-        submitBtn.style.opacity = "0.74";
-    }
-
-    const formData = new URLSearchParams(new FormData(form));
-
-    fetch('?api_set_bbi_mode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: formData.toString()
-    })
-    .then(response => response.text())
-    .then(result => {
-        if (check_500_status(result)) {
-            window.location.reload(true);
-        }
-    })
-    .catch(err => message_no_answer(err))
-    .finally(() => {
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = originalBtnHtml || "Сохранить изменения";
-            submitBtn.style.opacity = "1";
-            submitBtn.style.width = '';
-        }
-    });
-}
-
 window.onload = function()
 {
     const ip = window.location.hostname;
@@ -1332,19 +1506,25 @@ window.onload = function()
 
     document.getElementById('menu_atlascfg').style.display = 'none';
     document.getElementById('menu_sara2cfg').style.display = 'none';
+    document.getElementById('menu_sara2setbpos').style.display = 'none';
     document.getElementById('menu_siucfg'  ).style.display = 'none';
     document.getElementById('menu_witscfg' ).style.display = 'none';
 
     if (MODE === 'ATLAS') {
         document.getElementById('menu_atlascfg').style.display = 'block';
         document.getElementById('menu_witscfg').style.display  = 'block';
+
     } else if (MODE === 'SARA2') {
         document.getElementById('menu_sara2cfg').style.display = 'block';
+        document.getElementById('menu_settings').style.display = 'block';
+        document.getElementById('menu_sara2setbpos').style.display = 'block';
+
     } else if (MODE === 'SIU') {
         document.getElementById('menu_siucfg').style.display = 'block';
     }
 
     updateBrowserClock();
     setInterval(updateBrowserClock, 1000);
+    initTelemetryControls();
     switchView('status');
 };

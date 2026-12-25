@@ -18,14 +18,20 @@
     .value-display-pre { font-family: monospace; background: #fafafa; padding: 12px; border: 1px solid #ddd; border-radius: 4px; width: 100%; white-space: pre-wrap; overflow-x: auto; box-sizing: border-box; }
     .flow-message { position: fixed; top: 20px; right: 20px; background: #d4edda; color: #155724; border: 1px solid #c3e6cb; padding: 15px 25px; border-radius: 6px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); z-index: 9999; display: none; font-family: sans-serif; font-weight: bold; }
     .config-container { display: flex; gap: 15px; align-items: flex-start; }
-    .display-telemetry { border: 1px solid #ccc; padding: 12px; border-radius: 6px; background: #f9f9f9; min-width: 0; font-size: 1.5em;}
+
+    .telemetry { border: 1px solid #ccc; padding: 12px; border-radius: 6px; background: #f9f9f9; min-width: 0;}
+    .telemetry-label-font { font-weight: bold;  font-size: 1.2em; }
+    .telemetry-label-small-font { font-weight: bold;  font-size: 1.0em; }
+    .telemetry-font { font-family: monospace; font-weight: bold; font-size: 1.5em; }
+    .telemetry-small-font { font-family: monospace; font-weight: bold; font-size: 1.0em; }
+    .telemetry-select-chart-font { font-size: 0.8em; }
+    .telemetry-num { padding: 2px 0; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .telemetry-span3 { grid-column: span 3; padding: 2px 0; }
+
     .display-config { flex: 1; border: 1px solid #ccc; padding: 12px; border-radius: 6px; background: #f9f9f9; min-width: 0; }
     .display-config h3 { margin-top: 0; margin-bottom: 10px; border-bottom: 1px solid #ddd; padding-bottom: 5px; }
     .display-config pre { margin: 0; white-space: pre-wrap; font-family: monospace; overflow-x: auto; }
     .time-container { display: flex; align-items: center; gap: 10px; width: 100%; }
-    .sync-btn { margin-left: 15px; padding: 5px 12px; font-size: 13px; cursor: pointer; background-color: #007bff; color: white; border: none; border-radius: 4px; white-space: nowrap; }
-    .sync-btn:hover { background-color: #0056b3; }
-    .sync-btn:disabled { background-color: #cccccc; cursor: not-allowed; }
     .button { width: 155px; background: #007bff; color: white; border: 1px solid #0069d9; padding: 6px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 1.0em; }
     .btn-save { height: 26px !important; font-size: 0.8em !important; line-height: 0.9em !important; box-sizing: border-box !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-weight: bold !important; }
 
@@ -274,12 +280,12 @@
         font-size:0.9em;
         padding: 4px 10px;
         border: 1px solid #ccc;
-        border-radius: 4px;'
+        border-radius: 4px;
         box-sizing: border-box;
     }
     input[type="text"]:focus {
-        //border-color: #4b6eaf;
-        //outline: none;
+        /*border-color: #4b6eaf;*/
+        /*outline: none;*/
     }
 
     input[type="number"]::-webkit-inner-spin-button,
@@ -325,8 +331,8 @@
     }
 
     select option {
-      //background-color: #2b2b2b;
-      //color: #a9b7c6;
+      /* background-color: #2b2b2b; */
+      /* color: #a9b7c6; */
     }
 
     .sync-btn {
@@ -344,14 +350,9 @@
       transition: background-color 0.2s;
     }
 
-    .sync-btn:hover {
-      background-color: #e0e0e0;
-    }
-
-    .sync-btn svg {
-      width: 20px;
-      height: 20px;
-    }
+    .sync-btn:hover { background-color: #e0e0e0; }
+    .sync-btn svg { width: 20px; height: 20px; }
+    .sync-btn:disabled { background-color: #cccccc; cursor: not-allowed; }
 
     .menu-group {
       display: flex;
@@ -400,8 +401,8 @@
 </head>
 <body>
 
-<div id="message-container-center" style="disply: none;"></div>
-<div id="message-container-right-top" style="disply: none;"></div>
+<div id="message-container-center"></div>
+<div id="message-container-right-top"></div>
 
 <div style=" display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 5px; border-bottom: 2px solid #333; padding-bottom: 12px;">
 <div style="display: flex; align-items: center; gap: 15px;">
@@ -412,7 +413,7 @@
   </a>
 
   <div style="display: flex; flex-direction: column; gap: 4px;">
-    <div style="display: flex; flex-direction: row; align-items: center; grid-template-columns: 100px 100px 1fr;">
+    <div style="display: flex; flex-direction: row; align-items: center;">
         <span id='dev_name'  style="font-size: 1.6em; font-weight: bold; color: #212529; line-height: 1.2;">BBI-II</span>
         <span id='blank'     style="font-size: 1.6em; line-height: 1.2;">&nbsp;</span>
         <span id='mode_name' style="font-size: 1.6em; font-weight: bold; color: #212529; line-height: 1.2;">[---]</span>
@@ -465,6 +466,12 @@
     <a href="#" id="menu_status"    onclick="switchView('status')" class="active">Статус системы</a>
     <a href="#" id="menu_telemetry" onclick="switchView('telemetry')">Телеметрия</a>
     <a href="#" id="menu_protocol"  onclick="switchView('protocol')">Протокол работы</a>
+
+    <div class="menu-group">
+        <span id="menu_settings" class="menu-title" style='display: none;'>Уставки</span>
+        <a href="#" id="menu_sara2setbpos" onclick="switchView('sara2setbpos')" class="submenu-item">Задать высоту блока</a>
+    </div>
+
     <div class="menu-group">
         <span id="menu_config" class="menu-title">Конфигурация</span>
         <a href="#" id="menu_atlascfg" onclick="switchView('atlascfg')" class="submenu-item">Атлас</a>
@@ -473,6 +480,7 @@
         <a href="#" id="menu_witscfg"  onclick="switchView('witscfg')"  class="submenu-item">Wits</a>
         <a href="#" id="menu_adccfg"   onclick="switchView('adccfg')"   class="submenu-item">АЦП</a>
     </div>
+
     <div class="menu-group">
         <span id="menu_syscfg" class="menu-title" onclick="toggleMenuCollapse()" style="cursor: pointer; user-select: none;">
             Системные настройки <span id="menu_arrow" style="font-size: 0.8em; margin-left: 5px;">►</span>
@@ -573,13 +581,13 @@
              <input type='text' id='input_host2' name='host2' placeholder='xxx.xxx.xxx.xxx' />
              <span style='color: #666; font-size:0.9em;'>IP-адрес второго устройства</span>
 
-             <label style='font-weight: bold; font-size:0.9em;' for='input_port21'>Порт 1</span></label>
+             <label style='font-weight: bold; font-size:0.9em;' for='input_port21'>Порт 1</label>
              <input type='text' id='input_port21' name='port21' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');" />
-             <span style='color: #666; font-size:0.9em;'></span>
+             <span></span>
 
-             <label style='font-weight: bold; font-size:0.9em;' for='input_port22'>Порт 2</span></label>
+             <label style='font-weight: bold; font-size:0.9em;' for='input_port22'>Порт 2</label>
              <input type='text' id='input_port22' name='port22' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');" />
-             <span style='color: #666; font-size:0.9em;'></span>
+             <span></span>
 
              <div style='grid-column: span 3; border-top: 1px dashed #ddd; margin: 3px 0;'></div>
 
@@ -589,23 +597,57 @@
 
              <label style='font-weight: bold; font-size:0.9em;' for='input_port31'>Порт 1</label>
              <input type='text' id='input_port31' name='port31' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');" />
-             <span style='color: #666; font-size:0.9em;'></span>
+             <span></span>
 
              <label style='font-weight: bold; font-size:0.9em;' for='input_port32'>Порт 2</label>
              <input type='text' id='input_port32' name='port32' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');" />
-             <span style='color: #666; font-size:0.9em;'></span>
+             <span></span>
 
              <div style='grid-column: span 3; border-top: 1px dashed #ddd; margin: 3px 0;'></div>
+             <div style='grid-column: span 3; border-top: 1px dashed #ddd; margin: 3px 0;'></div>
 
-             <label style='font-weight: bold; font-size:0.9em;' for='input_proto_ver'>Протокол [0..1]</label>
+             <label style='font-weight: bold; font-size:0.9em;' for='input_proto_ver'>Протокол [0..2]</label>
              <select id='input_proto_ver' name='proto_ver'>
                <option value="0">ver: 0 [один датчик давления, вес]</option>
                <option value="1" selected>ver: 1 [два датчика давления, вес]</option>
-               <option value="2" selected>ver: 2 [два датчика давления, ch4, вес]</option>
+               <!-- <option value="2">ver: 2 [два датчика давления, ch4, вес]</option> -->
              </select>
              <span style='color: #666; font-size:0.9em;'>Версия протокола передачи данных</span>
 
-             <input type='hidden' id='input_channels' name='channels' />
+             <div style='grid-column: span 3; border-top: 1px dashed #ddd; margin: 3px 0;'></div>
+
+             <label style='font-weight: bold; font-size:0.9em;' for='input_chnum_press1'>Датчик 'Давление №1'</label>
+             <select id='input_chnum_press1' name='press1_chnum'>
+               <option value="-1">Не подключен</option>
+               <option value="1">Канал 1</option>
+               <option value="2">Канал 2</option>
+               <option value="3">Канал 3</option>
+               <option value="4">Канал 4</option>
+             </select>
+             <span></span>
+
+             <label style='font-weight: bold; font-size:0.9em;' for='input_chnum_press2'>Датчик 'Давление №2'</label>
+             <select id='input_chnum_press2' name='press2_chnum'>
+               <option value="-1">Не подключен</option>
+               <option value="1">Канал 1</option>
+               <option value="2">Канал 2</option>
+               <option value="3">Канал 3</option>
+               <option value="4">Канал 4</option>
+             </select>
+             <span></span>
+
+             <label style='font-weight: bold; font-size:0.9em;' for='input_chnum_hkld'>Датчик 'Вес на крюке'</label>
+             <select id='input_chnum_hkld' name='hkld_chnum'>
+               <option value="-1">Не подключен</option>
+               <option value="1">Канал 1</option>
+               <option value="2">Канал 2</option>
+               <option value="3">Канал 3</option>
+               <option value="4">Канал 4</option>
+             </select>
+             <span></span>
+
+             <!-- <input type='hidden' id='input_channels' name='channels' /> -->
+
           </div>
 
           <div style='display: flex; gap: 10px; margin-top: 15px; border-top: 1px solid #ccc; padding-top: 12px; padding-left: 135px;'>
@@ -622,6 +664,39 @@
         </div> 
     </div>
 
+    <div id="view_sara2setbpos" class="page-view" style="display: none;">
+        <div style="border: 1px solid #ccc; padding: 20px; border-radius: 6px; background-color: #f9f9f9; max-width: 680px;">
+          <form id="Sara2SetBPOS" onsubmit="Sara2SetBPOS(event)" style="margin: 0;">
+            <div style="display: grid; grid-template-columns: 190px max-content; gap: 10px 15px; align-items: center;">
+                <label style="font-weight: bold;" for="input_enc1">Энкодер №1</label>
+                <input type="text" id="input_enc1" name="enc1" readonly 
+                       style="font-family: inherit; font-size: inherit; background-color: #e9ecef; border: 1px solid #ced4da; color: #495057; padding: 4px 8px; border-radius: 4px; cursor: not-allowed;" />
+            
+                <label style="font-weight: bold;" for="input_block_height">Высота блока</label>
+                <div style="display: inline-flex; align-items: center; gap: 4px;">
+                    <input type="text" id="input_block_height" name="block_height" readonly
+                        inputmode="decimal"
+                        oninput="this.value = this.value.replace(/[^0-9.,-]/g, '').replace(/(?!^)-/g, '').replace(/([.,].*)[.,]/g, '$1');"
+                        onkeydown="if(event.key === 'Escape') Sara2CancelBPOS()"
+                        style="font-family: inherit; font-size: inherit; background-color: #e9ecef; border: 1px solid #ced4da; color: #495057; padding: 4px 8px; border-radius: 4px; cursor: not-allowed;" />
+                    <input type="text" id="input_block_height_u" name="block_height_u" readonly 
+                           style="width: 32px; text-align: center; font-family: inherit; font-size: inherit; background-color: #e9ecef; border: 1px solid #ced4da; color: #495057; padding: 4px; border-radius: 4px; cursor: not-allowed;" />
+                </div>
+            </div>
+    
+           <div style='display: flex; gap: 10px; margin-top: 15px; border-top: 1px solid #ccc; padding-top: 12px; padding-left: 135px;'>
+             <button type='submit' id="btn_sara2_bpos_submit" class='btn-save btn-success'
+               style="background-color: #28a745; color: white; border: none; padding: 6px 16px; cursor: pointer; border-radius: 4px; font-weight: bold;"
+             > Изменить </button>
+             <button type='button' id="btn_sara2_bpos_cancel" class='btn-save btn-secondary'
+               style="display: none; background-color: #6c757d; color: white; border: none; padding: 6px 16px; cursor: pointer; border-radius: 4px; font-weight: bold;"
+               onclick='Sara2CancelBPOS()'> Отмена </button>
+           </div>
+          </form>
+        </div>
+    </div>
+
+
     <!-- Страница: ВКЛАДКА КОНФИГУРАЦИИ SARA2 -->
     <div id="view_sara2cfg" class="page-view" style="display: none;">
         <div style='border: 1px solid #ccc; padding: 20px; border-radius: 6px; background-color: #f9f9f9; max-width: 680px;'>
@@ -629,11 +704,11 @@
           <div style='display: grid; grid-template-columns: 150px 280px 1fr; gap: 6px 15px; align-items: center;'>
              <label style='font-weight: bold;' for='input_ServerPort'>Порт подключения</label>
              <input type='text' id='input_ServerPort' name='ServerPort' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');" />
-             <span style='color: #666; font-size:0.9em;'>Порт подключения к системе (13672)</span>
+             <span style='color: #666; font-size:0.9em;'>Порт подключения к системе (13675)</span>
 
              <label style='font-weight: bold;' for='input_BroadcastPort'>Широковещательный порт</label>
              <input type='text' id='input_BroadcastPort' name='BroadcastPort' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');" />
-             <span style='color: #666; font-size:0.9em;'>Broadcast порт (13678)</span>
+             <span style='color: #666; font-size:0.9em;'>Broadcast порт (13677)</span>
           </div>
 
           <div style='display: flex; gap: 10px; margin-top: 15px; border-top: 1px solid #ccc; padding-top: 12px; padding-left: 135px;'>
@@ -645,7 +720,6 @@
                onclick='loadSara2Config()'
              > Отмена </button>
           </div>
-
         </form>
         </div> 
     </div>
@@ -653,7 +727,7 @@
     <!-- ВКЛАДКА КОНФИГУРАЦИИ SIU -->
     <div id="view_siucfg" class="page-view" style="display: none;">
         <div style='border: 1px solid #ccc; padding: 20px; border-radius: 6px; background-color: #f9f9f9; max-width: 680px;'>
-        <form id="configFormAPS" onsubmit="saveAPSConfig(event)" style='margin: 0;'>
+        <form id="configFormSIU" onsubmit="saveSIUConfig(event)" style='margin: 0;'>
            <div style='display: grid; grid-template-columns: 140px 200px 1fr; gap: 6px 15px; align-items: center;'>
 
              <label style='font-weight: bold; font-size: 0.9em;'>ADS Command Port</label>
@@ -711,7 +785,7 @@
              > Сохранить изменения </button>
              <button type='button' id="btn_siucfg_cancel" class='btn-save btn-secondary' 
                style="background-color: #6c757d; color: white; border: none; padding: 6px 16px; cursor: pointer; border-radius: 4px; font-weight: bold;"
-               onclick='loadAPSConfig()'
+               onclick='loadSIUConfig()'
              > Отмена </button>
            </div>
 
@@ -726,7 +800,7 @@
            <div style='display: grid; grid-template-columns: 180px 1fr; gap: 6px 15px; align-items: center;'>
 
              <label style='font-weight: bold; font-size:0.9em;' for='input_port'>Wits порт</label>
-             <input type='text' id='input_port' name='port' />
+             <input type='text' id='input_port' name='port' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');"/>
 
              <span style="grid-column: span 2; border-bottom: 2px dashed #ccc; margin: 15px 0; font-weight: bold;">Wits запись №1</span>
 
@@ -734,7 +808,7 @@
              <input type='text' id='input_wellid' name='wellid'/>
 
              <label style='font-weight: bold;' for='input_recid'>Идентификатор записи</label>
-             <input type='text' id='input_recid' name='recid'/>
+             <input type='text' id='input_recid' name='recid' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');"/>
 
              <span style="grid-column: span 2; border-bottom: 1px dashed #ccc; margin: 15px 0;"></span>
 
@@ -742,19 +816,19 @@
              <label><i>Код</i></label>
 
              <label style='font-weight: bold;' for='input_ps1_code'>Датчик давления #1 (ср.)</label>
-             <input type='text' id='input_ps1_code' name='ps1_code'/>
+             <input type='text' id='input_ps1_code' name='ps1_code' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');"/>
 
              <label style='font-weight: bold;' for='input_ps2_code'>Датчик давления #2 (ср.)</label>
-             <input type='text' id='input_ps2_code' name='ps2_code'/>
+             <input type='text' id='input_ps2_code' name='ps2_code' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');"/>
 
              <label style='font-weight: bold;' for='input_hkld_code'>Датчик веса (ср.)</label>
-             <input type='text' id='input_hkld_code' name='hkld_code'/>
+             <input type='text' id='input_hkld_code' name='hkld_code' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');"/>
 
              <label style='font-weight: bold;' for='input_enc1_code'>Энкодер #1</label>
-             <input type='text' id='input_enc1_code' name='enc1_code'/>
+             <input type='text' id='input_enc1_code' name='enc1_code' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');"/>
 
              <label style='font-weight: bold;' for='input_enc2_code'>Энкодер #2</label>
-             <input type='text' id='input_enc2_code' name='enc2_code'/>
+             <input type='text' id='input_enc2_code' name='enc2_code' inputmode='numeric' oninput="this.value = this.value.replace(/[^0-9]/g, '');"/>
            </div>
 
            <div style='display: flex; gap: 10px; margin-top: 15px; border-top: 1px solid #ccc; padding-top: 12px; padding-left: 135px;'>
@@ -774,23 +848,22 @@
     <div id="view_adccfg" class="page-view" style="display: none;">
         <div style='border: 1px solid #ccc; padding: 20px; border-radius: 6px; background-color: #f9f9f9; max-width: 680px;'>
           <form id="configFormADC" onsubmit="saveADCConfig(event)" style='margin: 0;'>
-           <div style='display: grid; grid-template-columns: 190px max-content; gap: 6px 15px; align-items: center;'>
-             <label style='font-weight: bold;' for='input_ref'>Опорное напряжение</label>
-             <input type='text' id='input_ref' name='ref'/>
+          <div style='display: grid; grid-template-columns: 190px max-content; gap: 6px 15px; align-items: center;'>
+            <label style='font-weight: bold;' for='input_ref'>Опорное напряжение</label>
+            <input type='text' id='input_ref' name='ref' inputmode='decimal' oninput="this.value = this.value.replace(/[^0-9.,]/g, '').replace(/([.,].*)[.,]/g, '$1');"/>
 
-             <label style=''>Коэффициент масштабирования: </label>
-            <!-- <span id='scale' name='scale' style='color: #666;'>&nbsp;</span> -->
-             <input type='text' id='input_scale' name='scale' readonly />
-           </div>
+            <label style=''>Коэффициент масштабирования: </label>
+            <input type='text' id='input_scale' name='scale' readonly />
+          </div>
 
-           <div style='display: flex; gap: 10px; margin-top: 15px; border-top: 1px solid #ccc; padding-top: 12px; padding-left: 135px;'>
-             <button type='submit' id="btn_adc_submit" class='btn-save btn-success'
-               style="background-color: #28a745; color: white; border: none; padding: 6px 16px; cursor: pointer; border-radius: 4px; font-weight: bold;"
-             > Сохранить изменения </button>
-             <button type='button' id="btn_adc_cancel" class='btn-save btn-secondary'
-               style="background-color: #6c757d; color: white; border: none; padding: 6px 16px; cursor: pointer; border-radius: 4px; font-weight: bold;"
-               onclick='loadADCConfig()'> Отмена </button>
-           </div>
+          <div style='display: flex; gap: 10px; margin-top: 15px; border-top: 1px solid #ccc; padding-top: 12px; padding-left: 135px;'>
+            <button type='submit' id="btn_adc_submit" class='btn-save btn-success'
+              style="background-color: #28a745; color: white; border: none; padding: 6px 16px; cursor: pointer; border-radius: 4px; font-weight: bold;"
+            > Сохранить изменения </button>
+            <button type='button' id="btn_adc_cancel" class='btn-save btn-secondary'
+              style="background-color: #6c757d; color: white; border: none; padding: 6px 16px; cursor: pointer; border-radius: 4px; font-weight: bold;"
+              onclick='loadADCConfig()'> Отмена </button>
+          </div>
           </form>
         </div>
     </div>
@@ -961,187 +1034,84 @@
     </div>
 
     <!-- Страница: Телеметрия -->
-    <div id='view_telemetry_atlas' class='page-view' style='display: none; padding: 20px;'>
-        <div class='display-telemetry' style='display: grid; grid-template-columns: 220px 130px 300px max-content; gap: 10px 20px; align-items: center;'>
+    <div id="view_telemetry" class="page-view" style="display: none; padding: 20px;">
+    <div class="telemetry" style="display: grid; grid-template-columns: 220px 110px 150px max-content; gap: 10px 20px; align-items: center;">
 
-        <span style='font-weight:bold; font-size: 0.8em;'>Время работы</span>
-        <div id='fld_atlas_appuptime' style='grid-column: span 3; padding: 2px 0; font-weight: bold; font-size: 0.8em;'>&nbsp;</div>
+        <span id="fld_appuptime_label" class="telemetry-label-font">Online time</span>
+        <div id="fld_appuptime" class="telemetry-font telemetry-span3">&nbsp;</div>
 
-        <span style='font-weight:bold;'>Давление №1 (ср.)</span>
-        <div id="fld_atlas_ps1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Давление №2 (ср.)</span>
-        <div id="fld_atlas_ps2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Вес (HKLD)</span>
-        <div id="fld_atlas_hkld" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Энкодер №1</span>
-        <div id="fld_atlas_enc1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
- 
-       <span style='font-weight:bold;'>Энкодер №2</span>
-        <div id="fld_atlas_enc2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <div style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 4px; margin-bottom: -6px;">
-          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart_ps1" checked onchange="onSingleChartToggle(this)">
-            PS1
-          </label>
-        
-          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart_ps2" checked onchange="onSingleChartToggle(this)">
-            PS2
-          </label>
-        
-          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-atlas-chart-toggle" data-target="atlas_chart_hkld" checked onchange="onSingleChartToggle(this)">
-            HKLD
-          </label>
-        
-          <span style="color: #ccc;">|</span>
-        
-          <label style="font-size: 13px; display: flex; align-items: center; gap: 6px; color: #333;">
-              Scale:
-              <select id="sel_atlas_chart_scale" class="chart-scale-select" onchange="onChartScaleChange(this)" style="font-size: 12px; padding: 2px 4px;">
-                  <option value="auto">Auto</option>
-                  <option value="unipolar">0..+Vref</option>
-                  <option value="bipolar">-Vref..+Vref</option>
-              </select>
-          </label>
-
-          </div>
-        
-        <div class="charts-wrapper" style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; margin-top: 10px; width: 100%;">
-          <canvas id="atlas_chart_ps1" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-          <canvas id="atlas_chart_ps2" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-          <canvas id="atlas_chart_hkld" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+        <div id="row_ps1" style="display: contents;">
+        <span id="fld_ps1_label" class="telemetry-label-font">Pressure #1 (avrg)</span>
+        <div id="fld_ps1_1" class="telemetry-font telemetry-num">&nbsp;</div>
+        <div id="fld_ps1_2" class="telemetry-font telemetry-num">&nbsp;</div>
+        <div id="fld_ps1_3" class="telemetry-font telemetry-num">&nbsp;</div>
         </div>
-        
+
+        <div id="row_ps2" style="display: contents;">
+        <span id="fld_ps2_label" class="telemetry-label-font">Pressure #2 (avrg)</span>
+        <div id="fld_ps2_1" class="telemetry-font telemetry-num">&nbsp;</div>
+        <div id="fld_ps2_2" class="telemetry-font telemetry-num">&nbsp;</div>
+        <div id="fld_ps2_3" class="telemetry-font telemetry-num">&nbsp;</div>
+        </div>
+
+        <div id="row_hkld" style="display: contents;">
+        <span id="fld_hkld_label" class="telemetry-label-font">Weight (HKLD)</span>
+        <div id="fld_hkld_1" class="telemetry-font telemetry-num">&nbsp;</div>
+        <div id="fld_hkld_2" class="telemetry-font telemetry-num">&nbsp;</div>
+        <div id="fld_hkld_3" class="telemetry-font telemetry-num">&nbsp;</div>
+        </div>
+
+        <div id="row_bpos" style="display: contents;">
+        <span id="fld_bpos_label" class="telemetry-label-font">Block Height (BPOS)</span>
+        <div id="fld_bpos" class="telemetry-font telemetry-span3">&nbsp;</div>
+        </div>
+
+        <span id="fld_enc1_label" class="telemetry-label-font">Encoder №1</span>
+        <div id="fld_enc1" class="telemetry-font telemetry-span3">&nbsp;</div>
+
+        <span id="fld_enc2_label" class="telemetry-label-font">Encoder №2</span>
+        <div id="fld_enc2" class="telemetry-font telemetry-span3">&nbsp;</div>
+    
+        <div class="telemetry-select-chart-font" style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 4px; margin-bottom: -6px;">
+            <div id="ps1_checkbox" style="display: contents;">
+            <label style="cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
+                <input type="checkbox" class="chk-chart-toggle" data-target="telemetry_chart1" checked onchange="onSingleChartToggle(this)">
+                PS1
+            </label>
+            </div>
+
+            <div id="ps2_checkbox" style="display: contents;">
+            <label style="cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
+                <input type="checkbox" class="chk-chart-toggle" data-target="telemetry_chart2" checked onchange="onSingleChartToggle(this)">
+                PS2
+            </label>
+            </div>
+
+            <div id="hkld_checkbox" style="display: contents;">
+            <label style="cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
+                <input type="checkbox" class="chk-chart-toggle" data-target="telemetry_chart3" checked onchange="onSingleChartToggle(this)">
+                HKLD
+            </label>
+            </div>
+       
+            <span style="color: #ccc;">|</span>
+       
+            <label style="display: flex; align-items: center; gap: 6px; color: #333;">
+                Scale:
+                <select id="sel_chart_scale" class="chart-scale-select" onchange="onChartScaleChange(this)" style="font-size: 12px; padding: 2px 4px;">
+                    <option value="auto">Auto</option>
+                    <option value="unipolar">0..+Vref</option>
+                    <option value="bipolar">-Vref..+Vref</option>
+                </select>
+            </label>
+        </div>
+       
+        <div class="charts-wrapper" style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; margin-top: 10px; width: 100%;">
+            <canvas id="telemetry_chart1" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+            <canvas id="telemetry_chart2" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
+            <canvas id="telemetry_chart3" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
         </div>
     </div>
-
-    <div id='view_telemetry_sara2' class='page-view' style='display: none; padding: 20px;'>
-        <div class='display-telemetry' style='display: grid; grid-template-columns: 220px 130px 300px max-content; gap: 10px 20px; align-items: center;'>
-
-        <span style='font-weight:bold; font-size: 0.8em;'>Время работы</span>
-        <div id='fld_sara2_appuptime' style='grid-column: span 3; padding: 2px 0; font-weight: bold; font-size: 0.8em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Давление №1 (ср.)</span>
-        <div id="fld_sara2_ch1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Давление №2 (ср.)</span>
-        <div id="fld_sara2_ch2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Вес (HKLD)</span>
-        <div id="fld_sara2_ch3" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Высота блока (BPOS)</span>
-        <div id="fld_sara2_bpos" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Энкодер №1</span>
-        <div id="fld_sara2_enc1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Энкодер №2</span>
-        <div id="fld_sara2_enc2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <div style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 4px; margin-bottom: -6px;">
-          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-sara2-chart-toggle" data-target="sara2_chart1" checked onchange="onSingleChartToggle(this)">
-            PS1
-          </label>
-        
-          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-sara2-chart-toggle" data-target="sara2_chart2" checked onchange="onSingleChartToggle(this)">
-            PS2
-          </label>
-        
-          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-sara2-chart-toggle" data-target="sara2_chart3" checked onchange="onSingleChartToggle(this)">
-            HKLD
-          </label>
-        
-          <span style="color: #ccc;">|</span>
-        
-          <label style="font-size: 13px; display: flex; align-items: center; gap: 6px; color: #333;">
-              Scale:
-              <select id="sel_sara2_chart_scale" class="chart-scale-select" onchange="onChartScaleChange(this)" style="font-size: 12px; padding: 2px 4px;">
-                  <option value="auto">Auto</option>
-                  <option value="unipolar">0..+Vref</option>
-                  <option value="bipolar">-Vref..+Vref</option>
-              </select>
-          </label>
-
-        </div>
-        
-        <div class="charts-wrapper" style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; margin-top: 10px; width: 100%;">
-          <canvas id="sara2_chart1" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-          <canvas id="sara2_chart2" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-          <canvas id="sara2_chart3" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-        </div>
-        
-        </div>
-    </div>
-
-    <div id='view_telemetry_siu' class='page-view' style='display: none; padding: 20px;'>
-        <div class='display-telemetry' style='display: grid; grid-template-columns: 220px 130px 300px max-content; gap: 10px 20px; align-items: center;'>
-
-        <span style='font-weight:bold; font-size: 0.8em;'>Время работы</span>
-        <div id='fld_siu_appuptime' style='grid-column: span 3; padding: 2px 0; font-weight: bold; font-size: 0.8em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Давление №1 (ср.)</span>
-        <div id="fld_siu_ch1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Давление №2 (ср.)</span>
-        <div id="fld_siu_ch2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Вес (HKLD)</span>
-        <div id="fld_siu_ch3" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Высота блока (BPOS)</span>
-        <div id="fld_siu_bpos" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Энкодер №1</span>
-        <div id="fld_siu_enc1" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <span style='font-weight:bold;'>Энкодер №2</span>
-        <div id="fld_siu_enc2" style='grid-column: span 3; padding: 2px 0; font-family: monospace; font-weight: bold; font-size: 1.1em;'>&nbsp;</div>
-
-        <div style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 4px; margin-bottom: -6px;">
-          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-siu-chart-toggle" data-target="siu_chart1" checked onchange="onSingleChartToggle(this)">
-            PS1
-          </label>
-        
-          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-siu-chart-toggle" data-target="siu_chart2" checked onchange="onSingleChartToggle(this)">
-            PS2
-          </label>
-        
-          <label style="cursor: pointer; font-size: 13px; user-select: none; display: flex; align-items: center; gap: 5px; color: #333;">
-            <input type="checkbox" class="chk-siu-chart-toggle" data-target="siu_chart3" checked onchange="onSingleChartToggle(this)">
-            HKLD
-          </label>
-        
-          <span style="color: #ccc;">|</span>
-        
-          <label style="font-size: 13px; display: flex; align-items: center; gap: 6px; color: #333;">
-              Scale:
-              <select id="sel_siu_chart_scale" class="chart-scale-select" onchange="onChartScaleChange(this)" style="font-size: 12px; padding: 2px 4px;">
-                  <option value="auto">Auto</option>
-                  <option value="unipolar">0..+Vref</option>
-                  <option value="bipolar">-Vref..+Vref</option>
-              </select>
-          </label>
-
-        </div>
-        
-        <div class="charts-wrapper" style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; margin-top: 10px; width: 100%;">
-          <canvas id="siu_chart1" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-          <canvas id="siu_chart2" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-          <canvas id="siu_chart3" style="width: 100%; height: 160px; display: block; border: 1px solid #ccc; background: #fff; border-radius: 4px; box-sizing: border-box;"></canvas>
-        </div>
-        
-        </div>
     </div>
 
     <!-- Страница: Протокол работы -->
